@@ -1,0 +1,114 @@
+# FedRare multi-hospital Docker simulation.
+#
+# NETWORK ISOLATION MODEL (the important part):
+#   - Each hospital gets its OWN dedicated bridge network (net-hospital-1..4).
+#   - Each hospital container is attached ONLY to its own network -> it has
+#     no route to any other hospital's container.
+#   - The fl-server container is attached to ALL FOUR hospital networks, so
+#     it (and only it) can reach every hospital -- exactly the star topology
+#     a real cross-hospital federation should have: hospitals talk to the
+#     aggregator, never to each other.
+#
+# Verify isolation yourself after `docker compose up`:
+#   docker exec hospital-1 ping -c1 hospital-2      # should FAIL (no route)
+#   docker exec hospital-1 ping -c1 fl-server       # should SUCCEED
+#
+# RESOURCE LIMITS: each hospital container gets a small CPU/memory budget to
+# emulate a modest on-prem hospital server / edge box rather than an
+# unrealistic unlimited cloud VM.
+
+services:
+  fl-server:
+    build:
+      context: ..
+      dockerfile: docker/server.Dockerfile
+    container_name: fl-server
+    command: ["--rounds", "12", "--server-address", "0.0.0.0:8080", "--min-clients", "4"]
+    ports:
+      - "8080:8080"
+    volumes:
+      - ../keys/ckks_context_public.bin:/app/keys/ckks_context_public.bin:ro
+      - ../results:/app/results
+    networks:
+      - net-hospital-1
+      - net-hospital-2
+      - net-hospital-3
+      - net-hospital-4
+    mem_limit: 2g
+    cpus: 2.0
+
+  hospital-1:
+    build:
+      context: ..
+      dockerfile: docker/client.Dockerfile
+    container_name: hospital-1
+    command: ["--hospital-id", "1", "--server-address", "fl-server:8080"]
+    depends_on:
+      - fl-server
+    volumes:
+      - ../data/partitions/hospital_1:/app/data/partitions/hospital_1:ro
+      - ../keys/ckks_context_secret.bin:/app/keys/ckks_context_secret.bin:ro
+    networks:
+      - net-hospital-1
+    mem_limit: 768m
+    cpus: 1.0
+
+  hospital-2:
+    build:
+      context: ..
+      dockerfile: docker/client.Dockerfile
+    container_name: hospital-2
+    command: ["--hospital-id", "2", "--server-address", "fl-server:8080"]
+    depends_on:
+      - fl-server
+    volumes:
+      - ../data/partitions/hospital_2:/app/data/partitions/hospital_2:ro
+      - ../keys/ckks_context_secret.bin:/app/keys/ckks_context_secret.bin:ro
+    networks:
+      - net-hospital-2
+    mem_limit: 768m
+    cpus: 1.0
+
+  hospital-3:
+    build:
+      context: ..
+      dockerfile: docker/client.Dockerfile
+    container_name: hospital-3
+    command: ["--hospital-id", "3", "--server-address", "fl-server:8080"]
+    depends_on:
+      - fl-server
+    volumes:
+      - ../data/partitions/hospital_3:/app/data/partitions/hospital_3:ro
+      - ../keys/ckks_context_secret.bin:/app/keys/ckks_context_secret.bin:ro
+    networks:
+      - net-hospital-3
+    mem_limit: 768m
+    cpus: 1.0
+
+  hospital-4:
+    build:
+      context: ..
+      dockerfile: docker/client.Dockerfile
+    container_name: hospital-4
+    command: ["--hospital-id", "4", "--server-address", "fl-server:8080"]
+    depends_on:
+      - fl-server
+    volumes:
+      - ../data/partitions/hospital_4:/app/data/partitions/hospital_4:ro
+      - ../keys/ckks_context_secret.bin:/app/keys/ckks_context_secret.bin:ro
+    networks:
+      - net-hospital-4
+    mem_limit: 768m
+    cpus: 1.0
+
+networks:
+  # Four separate bridge networks -- true node isolation: hospital-i can only
+  # ever see fl-server on its own network, never hospital-j.
+  net-hospital-1:
+    driver: bridge
+  net-hospital-2:
+    driver: bridge
+  net-hospital-3:
+    driver: bridge
+  net-hospital-4:
+    driver: bridge

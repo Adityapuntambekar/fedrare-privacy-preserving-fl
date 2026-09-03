@@ -1,0 +1,29 @@
+# FedRare project dependencies.
+#
+# Install into the project's venv with:
+#   python3.12 -m venv .venv && source .venv/bin/activate
+#   pip install --upgrade pip
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+#   pip install -r requirements.txt
+#
+# NOTE on torch: the CPU-only wheel is installed separately (above) from
+# PyTorch's own index, because the default PyPI index only hosts the much
+# larger CUDA build. If you already have torch installed (e.g. GPU build),
+# pip will simply reuse it. TenSEAL and PyTorch both build/rely on native
+# extensions -- Python 3.12 is recommended (verified working); very new
+# Python versions (e.g. 3.13/3.14) may not yet have prebuilt wheels for
+# tenseal/ray.
+
+flwr[simulation]==1.36.0
+tenseal==0.3.17
+scikit-learn==1.9.0
+pandas==3.0.5
+numpy==2.5.2
+matplotlib==3.11.1
+ucimlrepo==0.0.7
+
+# torch is installed separately from the CPU wheel index (see note above);
+# listed here too so `pip install -r requirements.txt` alone still resolves
+# a working (possibly larger, CUDA-enabled) torch if the CPU-specific step
+# was skipped.
+torch==2.14.0

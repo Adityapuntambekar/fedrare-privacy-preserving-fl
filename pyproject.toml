@@ -1,0 +1,56 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "fedrare"
+version = "0.1.0"
+description = "Privacy-Preserving Federated Learning for Rare Diseases (Flower + PyTorch + TenSEAL CKKS)"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "flwr[simulation]>=1.13.0",
+    "torch>=2.2.0",
+    "tenseal>=0.3.14",
+    "scikit-learn>=1.4.0",
+    "pandas>=2.2.0",
+    "numpy>=1.26.0",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["hospital_node", "server"]
+
+# --- Flower project configuration (used by `flwr run .`) ---
+[tool.flwr.app]
+publisher = "fedrare"
+
+[tool.flwr.app.components]
+serverapp = "server.flower_app:app"
+clientapp = "hospital_node.client_app:app"
+
+[tool.flwr.app.config]
+num-server-rounds = 12
+local-epochs = 3
+use-fhe = true
+
+
+#######################################################################
+# CONFIGURATION MIGRATION NOTICE:
+#
+# What was previously called "federation config" for SuperLink
+# connections in pyproject.toml has been renamed and moved.
+#
+# These settings are now **SuperLink connection configuration**
+# and are defined in the Flower configuration file.
+#
+# The entries below are commented out intentionally and are kept
+# only as a migration reference.
+#
+# Docs: https://flower.ai/docs/framework/ref-flower-configuration.html
+#######################################################################
+
+# [tool.flwr.federations]
+# default = "local-simulation"
+
+# [tool.flwr.federations.local-simulation]
+# options.num-supernodes = 4

@@ -1,0 +1,5 @@
+hospital,n_total,n_train,n_test,pct_class_C,pct_class_CL,pct_class_D,stage_scaled_mean
+hospital_1,107,85,22,70.1,2.8,27.1,-1.085
+hospital_2,104,83,21,55.8,4.8,39.4,-0.137
+hospital_3,103,82,21,50.5,5.8,43.7,0.339
+hospital_4,104,83,21,45.2,10.6,44.2,0.918

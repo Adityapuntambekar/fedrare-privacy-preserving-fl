@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+.ipynb_checkpoints/
+*.egg-info/
+
+# Generated artifacts are intentionally NOT ignored for this portfolio repo
+# (data/partitions, results/, keys/ are committed so the repo is runnable /
+# reviewable without re-running the pipeline). If you fork this for your own
+# use with sensitive data, you almost certainly want to ignore data/ and keys/.

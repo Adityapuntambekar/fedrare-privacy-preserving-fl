@@ -1,0 +1,175 @@
+name: docker
+services:
+  fl-server:
+    build:
+      context: /home/user/workspace/fedrare
+      dockerfile: docker/server.Dockerfile
+    cpus: 2
+    command:
+      - --rounds
+      - "12"
+      - --server-address
+      - 0.0.0.0:8080
+      - --min-clients
+      - "4"
+    container_name: fl-server
+    mem_limit: "2147483648"
+    networks:
+      net-hospital-1: null
+      net-hospital-2: null
+      net-hospital-3: null
+      net-hospital-4: null
+    ports:
+      - mode: ingress
+        target: 8080
+        published: "8080"
+        protocol: tcp
+    volumes:
+      - type: bind
+        source: /home/user/workspace/fedrare/keys/ckks_context_public.bin
+        target: /app/keys/ckks_context_public.bin
+        read_only: true
+        bind:
+          create_host_path: true
+      - type: bind
+        source: /home/user/workspace/fedrare/results
+        target: /app/results
+        bind:
+          create_host_path: true
+  hospital-1:
+    build:
+      context: /home/user/workspace/fedrare
+      dockerfile: docker/client.Dockerfile
+    cpus: 1
+    command:
+      - --hospital-id
+      - "1"
+      - --server-address
+      - fl-server:8080
+    container_name: hospital-1
+    depends_on:
+      fl-server:
+        condition: service_started
+        required: true
+    mem_limit: "805306368"
+    networks:
+      net-hospital-1: null
+    volumes:
+      - type: bind
+        source: /home/user/workspace/fedrare/data/partitions/hospital_1
+        target: /app/data/partitions/hospital_1
+        read_only: true
+        bind:
+          create_host_path: true
+      - type: bind
+        source: /home/user/workspace/fedrare/keys/ckks_context_secret.bin
+        target: /app/keys/ckks_context_secret.bin
+        read_only: true
+        bind:
+          create_host_path: true
+  hospital-2:
+    build:
+      context: /home/user/workspace/fedrare
+      dockerfile: docker/client.Dockerfile
+    cpus: 1
+    command:
+      - --hospital-id
+      - "2"
+      - --server-address
+      - fl-server:8080
+    container_name: hospital-2
+    depends_on:
+      fl-server:
+        condition: service_started
+        required: true
+    mem_limit: "805306368"
+    networks:
+      net-hospital-2: null
+    volumes:
+      - type: bind
+        source: /home/user/workspace/fedrare/data/partitions/hospital_2
+        target: /app/data/partitions/hospital_2
+        read_only: true
+        bind:
+          create_host_path: true
+      - type: bind
+        source: /home/user/workspace/fedrare/keys/ckks_context_secret.bin
+        target: /app/keys/ckks_context_secret.bin
+        read_only: true
+        bind:
+          create_host_path: true
+  hospital-3:
+    build:
+      context: /home/user/workspace/fedrare
+      dockerfile: docker/client.Dockerfile
+    cpus: 1
+    command:
+      - --hospital-id
+      - "3"
+      - --server-address
+      - fl-server:8080
+    container_name: hospital-3
+    depends_on:
+      fl-server:
+        condition: service_started
+        required: true
+    mem_limit: "805306368"
+    networks:
+      net-hospital-3: null
+    volumes:
+      - type: bind
+        source: /home/user/workspace/fedrare/data/partitions/hospital_3
+        target: /app/data/partitions/hospital_3
+        read_only: true
+        bind:
+          create_host_path: true
+      - type: bind
+        source: /home/user/workspace/fedrare/keys/ckks_context_secret.bin
+        target: /app/keys/ckks_context_secret.bin
+        read_only: true
+        bind:
+          create_host_path: true
+  hospital-4:
+    build:
+      context: /home/user/workspace/fedrare
+      dockerfile: docker/client.Dockerfile
+    cpus: 1
+    command:
+      - --hospital-id
+      - "4"
+      - --server-address
+      - fl-server:8080
+    container_name: hospital-4
+    depends_on:
+      fl-server:
+        condition: service_started
+        required: true
+    mem_limit: "805306368"
+    networks:
+      net-hospital-4: null
+    volumes:
+      - type: bind
+        source: /home/user/workspace/fedrare/data/partitions/hospital_4
+        target: /app/data/partitions/hospital_4
+        read_only: true
+        bind:
+          create_host_path: true
+      - type: bind
+        source: /home/user/workspace/fedrare/keys/ckks_context_secret.bin
+        target: /app/keys/ckks_context_secret.bin
+        read_only: true
+        bind:
+          create_host_path: true
+networks:
+  net-hospital-1:
+    name: docker_net-hospital-1
+    driver: bridge
+  net-hospital-2:
+    name: docker_net-hospital-2
+    driver: bridge
+  net-hospital-3:
+    name: docker_net-hospital-3
+    driver: bridge
+  net-hospital-4:
+    name: docker_net-hospital-4
+    driver: bridge
