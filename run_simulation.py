@@ -79,7 +79,9 @@ def main():
 
     suffix = "fhe" if use_fhe else "plain"
     write_training_log(log_rows, os.path.join(RESULTS_DIR, f"training_log_{suffix}.csv"))
-    print(f"[run_simulation] Done. Final accuracy: {log_rows[-1]['accuracy']:.4f}")
+    print(f"[run_simulation] Done. Final held-out test accuracy: "
+          f"{log_rows[-1]['test_accuracy']:.4f} "
+          f"(training accuracy {log_rows[-1]['train_accuracy']:.4f})")
 
 
 if __name__ == "__main__":
