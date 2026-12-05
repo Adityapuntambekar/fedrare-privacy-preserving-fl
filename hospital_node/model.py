@@ -1,5 +1,5 @@
 """
-The shared diagnostic model architecture, used identically by every hospital
+The shared prognostic model architecture, used identically by every hospital
 client and (in encrypted-parameter form) by the server.
 
 Kept intentionally tiny (a 3-layer MLP) so that:

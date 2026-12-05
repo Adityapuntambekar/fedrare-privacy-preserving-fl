@@ -92,7 +92,8 @@ def run_mode(use_fhe: bool, n_rounds: int, local_epochs: int) -> List[Dict]:
 def save_csv(all_rows: List[Dict], path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fieldnames = [
-        "round", "mode", "accuracy", "loss", "encryption_time_ms",
+        "round", "mode", "test_accuracy", "test_loss", "train_accuracy",
+        "train_loss", "encryption_time_ms",
         "aggregation_time_ms", "decryption_time_ms", "bytes_sent_encrypted",
         "bytes_sent_plaintext_equiv", "wall_time_s",
     ]
@@ -109,12 +110,12 @@ def make_charts(fhe_rows: List[Dict], plain_rows: List[Dict]) -> None:
 
     # --- Chart 1: accuracy over rounds, both modes overlaid ---
     plt.figure(figsize=(7, 5))
-    plt.plot([r["round"] for r in fhe_rows], [r["accuracy"] for r in fhe_rows],
+    plt.plot([r["round"] for r in fhe_rows], [r["test_accuracy"] for r in fhe_rows],
               marker="o", label="HomomorphicFedAvg (CKKS FHE)")
-    plt.plot([r["round"] for r in plain_rows], [r["accuracy"] for r in plain_rows],
+    plt.plot([r["round"] for r in plain_rows], [r["test_accuracy"] for r in plain_rows],
               marker="s", label="Plain FedAvg (no encryption)")
     plt.xlabel("Federated round")
-    plt.ylabel("Weighted mean accuracy across hospitals")
+    plt.ylabel("Held-out test accuracy (all hospitals)")
     plt.title("Model accuracy over rounds: FHE vs plaintext FedAvg")
     plt.legend()
     plt.grid(alpha=0.3)
@@ -194,8 +195,8 @@ def main():
     save_csv(all_rows, os.path.join(RESULTS_DIR, "benchmark_results.csv"))
     make_charts(fhe_rows, plain_rows)
 
-    final_fhe_acc = fhe_rows[-1]["accuracy"]
-    final_plain_acc = plain_rows[-1]["accuracy"]
+    final_fhe_acc = fhe_rows[-1]["test_accuracy"]
+    final_plain_acc = plain_rows[-1]["test_accuracy"]
     # Exclude round 1 from the steady-state average (it includes one-time Ray
     # actor-pool startup cost common to BOTH modes, which would otherwise
     # mask the actual per-round FHE overhead).
@@ -211,12 +212,12 @@ def main():
     print("\n" + "=" * 70)
     print("BENCHMARK SUMMARY")
     print("=" * 70)
-    print(f"Final accuracy        -- FHE: {final_fhe_acc:.4f}   Plain FedAvg: {final_plain_acc:.4f}")
+    print(f"Final test accuracy   -- FHE: {final_fhe_acc:.4f}   Plain FedAvg: {final_plain_acc:.4f}")
     print(f"Avg steady-state round time (rounds 2+) -- FHE: {avg_fhe_time:.3f}s   "
           f"Plain FedAvg: {avg_plain_time:.3f}s  (+{time_overhead_pct:.1f}%)")
     print(f"Avg server aggregation time -- FHE: {avg_fhe_agg_ms:.2f}ms   "
           f"Plain FedAvg: {avg_plain_agg_ms:.2f}ms  ({avg_fhe_agg_ms/avg_plain_agg_ms:.1f}x)")
-    print(f"Avg payload size/round/hospital -- FHE: {avg_fhe_bytes/1024:.1f} KB   "
+    print(f"Avg payload size/round (all 4 hospitals) -- FHE: {avg_fhe_bytes/1024:.1f} KB   "
           f"Plain FedAvg: {avg_plain_bytes/1024:.1f} KB  ({payload_overhead_x:.1f}x overhead)")
 
 

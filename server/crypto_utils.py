@@ -44,17 +44,30 @@ COEFF_MOD_BIT_SIZES = [60, 40, 40, 60]
 GLOBAL_SCALE = 2 ** 40
 
 
+# Number of real-valued slots in one CKKS ciphertext (poly_modulus_degree / 2).
+# The whole 3,331-parameter model fits in a single ciphertext.
+SLOTS_PER_CIPHERTEXT = POLY_MODULUS_DEGREE // 2
+
+# "model": pack the whole flattened model into as few ciphertexts as possible
+#          (1 for this model) -- the default, ~6x smaller payloads.
+# "layer": one ciphertext per weight tensor (the original design, kept so the
+#          benchmark can show the difference).
+DEFAULT_PACKING = "model"
+
+
 def create_context() -> ts.Context:
-    """Create a brand-new CKKS context with Galois keys (needed for any
-    rotation-based ops; we generate them for completeness/extensibility even
-    though our current sum/scalar-mul aggregation doesn't strictly need them).
+    """Create a brand-new CKKS context.
+
+    No Galois (rotation) keys are generated: secure aggregation only needs
+    ciphertext addition and plaintext-scalar multiplication, neither of which
+    uses rotations. Leaving them out shrinks the server's public context from
+    ~34 MB to well under 1 MB and avoids shipping key material nobody uses.
     """
     context = ts.context(
         ts.SCHEME_TYPE.CKKS,
         poly_modulus_degree=POLY_MODULUS_DEGREE,
         coeff_mod_bit_sizes=COEFF_MOD_BIT_SIZES,
     )
-    context.generate_galois_keys()
     context.global_scale = GLOBAL_SCALE
     return context
 
@@ -90,9 +103,7 @@ def load_layer_shapes() -> List[Tuple[int, ...]]:
 def flatten_weights(weights: List[np.ndarray]) -> Tuple[np.ndarray, List[Tuple[int, ...]]]:
     """Flatten a list of numpy arrays (one per model layer) into a single 1-D
     vector, remembering each layer's original shape so it can be reconstructed
-    later. We encrypt/aggregate layer-by-layer (see encrypt_weights) rather
-    than as one giant vector, so this per-layer flatten is what's actually
-    used; the whole-vector version is kept for completeness/testing.
+    later. Used by the default "model" packing in encrypt_weights.
     """
     shapes = [w.shape for w in weights]
     flat = np.concatenate([w.flatten() for w in weights])
@@ -113,29 +124,43 @@ def unflatten_weights(flat: np.ndarray, shapes: List[Tuple[int, ...]]) -> List[n
 # Encrypt / decrypt a full set of model weights (list of per-layer arrays)
 # --------------------------------------------------------------------------
 
-def encrypt_weights(context: ts.Context, weights: List[np.ndarray]) -> List[ts.CKKSVector]:
-    """Encrypt each layer's flattened weights as its own ts.ckks_vector.
+def encrypt_weights(context: ts.Context, weights: List[np.ndarray],
+                    packing: str = DEFAULT_PACKING) -> List[ts.CKKSVector]:
+    """Encrypt a model's weights into a list of CKKS ciphertexts.
 
-    One CKKSVector per layer (rather than one giant vector for the whole
-    model) keeps each ciphertext well within CKKS's practical vector-length
-    limits and makes shapes trivial to restore on decryption.
+    packing="model" (default): flatten the whole model into one vector and cut
+        it into chunks of SLOTS_PER_CIPHERTEXT values. Every ciphertext costs
+        the same number of bytes no matter how many slots are filled, so
+        filling slots densely is what keeps the payload small: this model
+        (3,331 parameters, 4,096 slots) travels as ONE ciphertext instead of 6.
+    packing="layer": one ciphertext per weight tensor (original design).
+
+    The server-side aggregation is identical either way: it averages the i-th
+    ciphertext of every client, whatever that ciphertext contains.
     """
-    encrypted_layers = []
-    for layer in weights:
-        flat = layer.flatten().astype(np.float64).tolist()
-        encrypted_layers.append(ts.ckks_vector(context, flat))
-    return encrypted_layers
+    if packing == "layer":
+        chunks = [layer.ravel() for layer in weights]
+    elif packing == "model":
+        flat, _ = flatten_weights(weights)
+        chunks = [flat[i:i + SLOTS_PER_CIPHERTEXT]
+                  for i in range(0, flat.size, SLOTS_PER_CIPHERTEXT)]
+    else:
+        raise ValueError(f"unknown packing {packing!r}")
+    return [ts.ckks_vector(context, c.astype(np.float64).tolist()) for c in chunks]
 
 
-def decrypt_weights(encrypted_layers: List[ts.CKKSVector],
-                     shapes: List[Tuple[int, ...]]) -> List[np.ndarray]:
-    """Decrypt each layer's CKKSVector and reshape back to its original shape."""
-    weights = []
-    for enc_layer, shape in zip(encrypted_layers, shapes):
-        flat = np.array(enc_layer.decrypt(), dtype=np.float32)
-        size = int(np.prod(shape))
-        weights.append(flat[:size].reshape(shape))
-    return weights
+def decrypt_weights(encrypted_chunks: List[ts.CKKSVector],
+                    shapes: List[Tuple[int, ...]],
+                    packing: str = DEFAULT_PACKING) -> List[np.ndarray]:
+    """Decrypt ciphertexts produced by encrypt_weights and restore layer shapes."""
+    if packing == "layer":
+        return [np.array(enc.decrypt(), dtype=np.float32)[:int(np.prod(shape))].reshape(shape)
+                for enc, shape in zip(encrypted_chunks, shapes)]
+    if packing == "model":
+        flat = np.concatenate([np.array(enc.decrypt(), dtype=np.float32)
+                               for enc in encrypted_chunks])
+        return unflatten_weights(flat, shapes)
+    raise ValueError(f"unknown packing {packing!r}")
 
 
 # --------------------------------------------------------------------------

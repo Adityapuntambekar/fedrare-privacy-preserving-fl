@@ -42,7 +42,7 @@ def main():
     os.makedirs(KEYS_DIR, exist_ok=True)
     print("[generate_keys] Creating CKKS context "
           "(poly_modulus_degree=8192, coeff_mod_bit_sizes=[60,40,40,60], "
-          "global_scale=2**40, Galois keys enabled) ...")
+          "global_scale=2**40, no Galois keys) ...")
     context = create_context()
 
     save_context(context, CONTEXT_WITH_SECRET_PATH, save_secret_key=True)
