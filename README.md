@@ -52,6 +52,34 @@ line = median. (b) Mean AUROC at each hospital's own test patients, alone vs
 FedRare (H1 = early-stage clinic ... H4 = transplant centre). (c) Encrypted
 upload per hospital per round; log scale.*
 
+## The FedRare app
+
+A web app with three views of the same federation, for a live demo:
+
+- **Federation console**: start encrypted training across the four hospitals
+  and watch each round, including the actual ciphertext bytes the server
+  receives, the per-hospital encryption cost and the validation curve that
+  picks the model.
+- **Hospitals**: what stays at each site (its patients) versus what leaves
+  (one encrypted update), and how much each site gained by joining.
+- **Patient prognosis**: enter a patient's labs and get the federated model's
+  outcome probabilities, the Mayo risk score, and which values moved the
+  estimate. Research prototype, not for clinical use.
+- **Evidence**: the evaluation results, SHAP drivers and limitations.
+
+Run it locally (real CKKS encryption, live training):
+
+```bash
+pip install fastapi uvicorn
+python server/generate_keys.py          # once
+uvicorn app.server:app --port 8000      # open http://localhost:8000
+```
+
+`python app/build_demo.py` writes `app/dist/fedrare_demo.html`, a single-file
+copy that replays a real recorded encrypted run and runs the trained model in
+the browser (no server needed). Its predictions match the Python server to
+within 1e-7.
+
 ## Architecture
 
 ```
@@ -135,6 +163,12 @@ fedrare/
 │   ├── run_benchmark.py       # FHE vs plain FedAvg comparison + charts
 │   ├── benchmark_results.csv / training_log_*.csv / bandwidth_report.csv
 │   └── charts/*.png
+├── app/
+│   ├── engine.py              # runs the encrypted federation round by round, predictions
+│   ├── server.py              # FastAPI: /api/federation/run, /api/predict, /api/bundle
+│   ├── static/index.html      # the web app (live mode)
+│   ├── build_demo.py          # bakes a recorded run into a standalone page
+│   └── dist/fedrare_demo.html # standalone demo
 ├── experiments/
 │   ├── evaluate.py            # baselines x 20 splits, early stopping, Mayo score
 │   ├── report.py              # paired statistics + main figure

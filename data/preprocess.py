@@ -237,7 +237,7 @@ def log_transform(df: pd.DataFrame) -> pd.DataFrame:
 
 def build_federation(split_seed: int = RANDOM_SEED, raw_df: Optional[pd.DataFrame] = None,
                      secret_ctx=None, public_ctx=None,
-                     log_labs: bool = True) -> List[Dict[str, pd.DataFrame]]:
+                     log_labs: bool = True, return_stats: bool = False):
     """Full leakage-free pipeline for one train/test split seed.
 
     Returns one dict per hospital with keys:
@@ -251,8 +251,8 @@ def build_federation(split_seed: int = RANDOM_SEED, raw_df: Optional[pd.DataFram
     raw_splits = [local_impute(*split_hospital(h, split_seed)) for h in hospitals]
     tf = log_transform if log_labs else (lambda d: d)
     splits = [(tf(tr), tf(te)) for tr, te in raw_splits]
-    mean, std = federated_standardization_stats([tr for tr, _ in splits],
-                                                secret_ctx, public_ctx)[:2]
+    mean, std, upload_bytes = federated_standardization_stats(
+        [tr for tr, _ in splits], secret_ctx, public_ctx)
     out = []
     for (tr, te), (_, te_raw) in zip(splits, raw_splits):
         tr_s, te_s = tr.copy(), te.copy()
@@ -264,6 +264,9 @@ def build_federation(split_seed: int = RANDOM_SEED, raw_df: Optional[pd.DataFram
         out.append({"train": tr_s.reset_index(drop=True),
                     "test": te_s.reset_index(drop=True),
                     "test_raw": te_raw.reset_index(drop=True)})
+    if return_stats:
+        return out, {"mean": mean, "std": std, "upload_bytes": upload_bytes,
+                     "log_labs": log_labs}
     return out
 
 
