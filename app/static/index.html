@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FedRare console</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 26'%3E%3Ccircle cx='13' cy='13' r='5' fill='%235a3fc0'/%3E%3Cg fill='%230b7a6e'%3E%3Ccircle cx='4' cy='4' r='3.5'/%3E%3Ccircle cx='22' cy='4' r='3.5'/%3E%3Ccircle cx='4' cy='22' r='3.5'/%3E%3Ccircle cx='22' cy='22' r='3.5'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&family=JetBrains+Mono:wght@400&display=swap" rel="stylesheet">
+<style>
+/* VOICE clinical, calm, exact: a tool a hepatology unit could trust.
+   IDEA the federation as a ward network: patient data (teal) never leaves its hospital; only ciphertext (violet) travels.
+   PICTURE a live network of four hospitals and one aggregator, with the bytes the server actually receives.
+   COLOUR AND TYPE white ground, slate ink, teal = patient data, violet = encrypted, red only for death risk; Atkinson Hyperlegible, mono only for real bytes.
+   LAYOUT left rail of views, one working surface per view, left-aligned, 1240px max. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0f151b);--panel:light-dark(#f4f7f8,#16202a);--ink:light-dark(#16202b,#e8eef2);
+--mute:light-dark(#5b6976,#97a5b2);--line:light-dark(#dfe5ea,#26323d);
+--data:light-dark(#0b7a6e,#3cc2b0);--data-soft:light-dark(#dff2ef,#123a36);
+--cipher:light-dark(#5a3fc0,#a998ff);--cipher-soft:light-dark(#ece8fb,#272046);
+--risk:light-dark(#b3261e,#ff8a80);--risk-soft:light-dark(#fbe6e4,#3e1f1d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Atkinson Hyperlegible",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{line-height:1.12;text-wrap:balance;margin:0 0 .4em}h1{font-size:clamp(28px,3.6vw,44px)}h2{font-size:24px}h3{font-size:17px}
+p{margin:0 0 .8em;max-width:68ch}.mute{color:var(--mute)}.small{font-size:14px}.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:3px solid var(--cipher);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.shell{display:grid;grid-template-columns:220px minmax(0,1fr);min-height:100vh}
+.rail{border-right:1px solid var(--line);padding:22px 16px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:4px}
+.brand{font-weight:700;font-size:20px;margin:0 8px 18px;display:flex;align-items:center;gap:10px}
+.brand svg{flex:none}
+.rail a{display:flex;align-items:center;min-height:44px;padding:0 12px;border-radius:8px;color:var(--ink);text-decoration:none}
+.rail a[aria-current=page]{background:var(--panel);font-weight:700}
+.rail .foot{margin-top:auto;font-size:13px;color:var(--mute);padding:0 8px}
+.mode{display:inline-block;padding:2px 8px;border-radius:99px;font-size:13px;background:var(--panel)}
+main{padding:clamp(20px,3.5vw,48px) max(4vw,16px);max-width:1240px;width:100%}
+.view{display:none}.view.on{display:block}
+@media(max-width:760px){.shell{grid-template-columns:1fr}.rail{position:static;height:auto;flex-direction:row;flex-wrap:wrap;border-right:0;border-bottom:1px solid var(--line);padding:10px}
+.brand{margin:0 8px 0 4px;width:100%}.rail .foot{display:none}.rail a{padding:0 10px}}
+</style>
+<div class="shell">
+<nav class="rail" aria-label="Views">
+  <div class="brand"><svg width="26" height="26" viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="4" fill="var(--cipher)"/><g fill="var(--data)"><circle cx="4" cy="4" r="3"/><circle cx="22" cy="4" r="3"/><circle cx="4" cy="22" r="3"/><circle cx="22" cy="22" r="3"/></g><path d="M6 6l4 4M20 6l-4 4M6 20l4-4M20 20l-4-4" stroke="var(--cipher)" stroke-width="1.6"/></svg>FedRare</div>
+  <a href="#overview">Overview</a>
+  <a href="#console">Federation console</a>
+  <a href="#hospitals">Hospitals</a>
+  <a href="#clinic">Patient prognosis</a>
+  <a href="#evidence">Evidence</a>
+  <div class="foot"><span class="mode" id="modeTag">Loading…</span><p style="margin-top:10px">Research prototype for primary biliary cholangitis. Not a medical device.</p></div>
+</nav>
+<main>
+
+<style>
+.hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,48px);align-items:center}
+.net{position:relative;aspect-ratio:1/0.82;width:100%}.net svg{position:absolute;inset:0;width:100%;height:100%}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:22px 0}
+.fact b{display:block;font-size:clamp(26px,3vw,34px);line-height:1.1}
+.fact span{font-size:14px;color:var(--mute)}
+.paths{display:flex;flex-wrap:wrap;gap:10px;margin-top:8px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--bg);text-decoration:none;color:var(--ink);cursor:pointer}
+.btn.primary{background:var(--cipher);border-color:var(--cipher);color:#fff;font-weight:700}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.legend{display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--mute);margin-top:8px}
+.sw{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+@keyframes flow{from{offset-distance:0%}to{offset-distance:100%}}
+.packet{animation:flow 2.4s linear infinite}
+@media(max-width:900px){.hero{grid-template-columns:1fr}}
+@media(max-width:520px){.facts{grid-template-columns:1fr 1fr}}
+</style>
+<section class="view" id="v-overview" aria-labelledby="h-ov">
+  <div class="hero">
+    <div>
+      <h1 id="h-ov">Four hospitals trained one prognosis model without sharing a single patient record</h1>
+      <p>Each hospital keeps its patients with primary biliary cholangitis on its own servers. It trains locally, encrypts its model update, and sends only ciphertext. The coordinating server averages the encrypted updates without being able to read them.</p>
+      <div class="facts" id="ovFacts"></div>
+      <div class="paths">
+        <a class="btn primary" href="#console">Run a federation round</a>
+        <a class="btn" href="#clinic">Assess a patient</a>
+      </div>
+    </div>
+    <div>
+      <div class="net"><svg id="netSvg" viewBox="0 0 520 430" role="img" aria-label="Four hospitals send encrypted updates to one aggregation server"></svg></div>
+      <div class="legend"><span><i class="sw" style="background:var(--data)"></i>Patient records, never leave the hospital</span><span><i class="sw" style="background:var(--cipher)"></i>Encrypted model updates</span></div>
+    </div>
+  </div>
+</section>
+
+<style>
+.ctrl{display:flex;flex-wrap:wrap;gap:14px 22px;align-items:end;padding:16px 0;border-bottom:1px solid var(--line);margin-bottom:22px}
+.ctrl label{display:flex;flex-direction:column;font-size:14px;color:var(--mute);gap:4px}
+.ctrl select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+.switch{flex-direction:row!important;align-items:center;gap:10px!important;min-height:44px;color:var(--ink)!important}
+.switch input{width:20px;height:20px;accent-color:var(--cipher)}
+.split{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:22px}
+.pane{border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.pane.cipher{background:var(--cipher-soft);border-color:transparent}
+.pane.data{background:var(--data-soft);border-color:transparent}
+.pane h3{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.bytes{font-size:13px;line-height:1.5;color:var(--cipher);overflow-wrap:anywhere;margin:6px 0 10px}
+.bytes .who{font-family:"Atkinson Hyperlegible",sans-serif;color:var(--ink);font-weight:700;display:block;font-size:13px}
+.warn{color:var(--risk);font-weight:700}
+.rounds{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 16px}
+.rd{width:30px;height:30px;border-radius:6px;display:grid;place-items:center;font-size:13px;background:var(--panel);color:var(--mute)}
+.rd.done{background:var(--cipher);color:#fff}.rd.best{outline:2px solid var(--data);outline-offset:2px}
+.fig{position:relative;min-height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+table{border-collapse:collapse;width:100%;font-size:15px}th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line)}
+th{font-weight:700;color:var(--mute);font-size:14px}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.scroll{overflow-x:auto}
+@media(max-width:900px){.split{grid-template-columns:1fr}}
+</style>
+<section class="view" id="v-console" aria-labelledby="h-co">
+  <h1 id="h-co">Federation console</h1>
+  <p class="mute" id="coIntro"></p>
+  <form class="ctrl" id="runForm">
+    <label>Rounds<select id="fRounds"><option>6</option><option selected>12</option><option>20</option></select></label>
+    <label>Local epochs per round<select id="fEpochs"><option>1</option><option selected>3</option><option>5</option></select></label>
+    <label class="switch"><input type="checkbox" id="fEnc" checked>Encrypt updates (CKKS)</label>
+    <button class="btn primary" id="runBtn" type="submit">Start federated training</button>
+    <span class="small mute" id="runState" role="status"></span>
+  </form>
+  <div class="rounds" id="roundDots" aria-label="Rounds"></div>
+  <div class="split">
+    <div class="pane cipher">
+      <h3><span>What the server receives</span><span class="small mute" id="srvMeta"></span></h3>
+      <p class="small">The server holds the public key only. These are real bytes from each hospital's latest upload: it can add them together, but it cannot read them.</p>
+      <div id="srvBytes"></div>
+    </div>
+    <div class="pane data">
+      <h3><span>What the hospitals get back</span><span class="small mute" id="hosMeta"></span></h3>
+      <p class="small">Each hospital decrypts the averaged model with its own key and checks it on patients it held out for validation.</p>
+      <div class="fig"><svg id="lossSvg" aria-label="Validation loss and held-out AUROC by round"></svg></div>
+      <div class="legend"><span><i class="sw" style="background:var(--data)"></i>Validation loss (chooses the model; dashed line = lowest)</span><span><i class="sw" style="background:var(--ink)"></i>Held-out AUROC for death (monitoring only)</span></div>
+    </div>
+  </div>
+  <h3 style="margin-top:26px">Cost of encryption, latest round</h3>
+  <div class="scroll"><table><thead><tr><th>Hospital</th><th class="n">Local training</th><th class="n">Encryption</th><th class="n">Upload</th><th class="n">Same update unencrypted</th></tr></thead><tbody id="costRows"></tbody></table></div>
+  <p class="small mute" id="aggLine" style="margin-top:8px"></p>
+</section>
+
+<style>
+.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 22px}
+.tab{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--line);background:var(--bg);cursor:pointer}
+.tab[aria-selected=true]{background:var(--data);color:#fff;border-color:var(--data);font-weight:700}
+.bars .row{display:grid;grid-template-columns:9em minmax(0,1fr) 3.5em;gap:10px;align-items:center;margin:6px 0;font-size:15px}
+.bar{height:14px;border-radius:4px;background:var(--panel);overflow:hidden}.bar i{display:block;height:100%;background:var(--data)}
+.bars .v{text-align:right;font-variant-numeric:tabular-nums}
+.stayleave{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:22px}
+.stayleave b{display:block;font-size:26px}
+.cmp{font-size:15px}.cmp b{font-size:28px;display:block}
+@media(max-width:600px){.stayleave{grid-template-columns:1fr}}
+</style>
+<section class="view" id="v-hospitals" aria-labelledby="h-ho">
+  <h1 id="h-ho">Hospitals</h1>
+  <p class="mute">The four sites are simulated from the Mayo Clinic PBC cohort, split by disease stage so that each sees a different population, as real referral networks do.</p>
+  <div class="tabs" role="tablist" id="hTabs"></div>
+  <div id="hBody"></div>
+</section>
+
+<style>
+.clinic{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:clamp(20px,4vw,44px);align-items:start}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px}
+.form label{display:flex;flex-direction:column;gap:4px;font-size:14px;color:var(--mute)}
+.form input,.form select{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+.form .wide{grid-column:1/-1}
+.btn[aria-pressed=true]{border-color:var(--data);background:var(--data-soft);font-weight:700}
+details.more{grid-column:1/-1;border-top:1px solid var(--line);padding-top:8px}
+details.more summary{cursor:pointer;min-height:44px;display:flex;align-items:center}
+.result{position:sticky;top:20px}
+.big{font-size:clamp(48px,7vw,76px);font-weight:700;line-height:1;color:var(--risk)}
+.outcomes .row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3.5em;gap:10px;align-items:center;margin:6px 0}
+.why .row{display:grid;grid-template-columns:10em minmax(0,1fr) 4.2em;gap:10px;align-items:center;margin:5px 0;font-size:15px}
+.why .track{position:relative;height:14px}.why .track::before{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--mute)}
+.why .track i{position:absolute;top:0;height:100%;border-radius:3px}
+.mayo{padding:14px 16px;border-radius:10px;background:var(--panel);margin:18px 0}
+.err{color:var(--risk);font-size:14px;min-height:1.2em}
+@media(max-width:900px){.clinic{grid-template-columns:1fr}.result{position:static}}
+@media(max-width:480px){.form{grid-template-columns:1fr}}
+</style>
+<section class="view" id="v-clinic" aria-labelledby="h-cl">
+  <h1 id="h-cl">Patient prognosis</h1>
+  <p class="mute">Estimates a patient's outcome by the end of follow-up (up to 13 years in the source cohort) using the federated model, next to the Mayo PBC risk score. For research and teaching; not for clinical decisions.</p>
+  <div class="clinic">
+    <form class="form" id="pForm" novalidate>
+      <div class="wide" style="display:flex;gap:8px;flex-wrap:wrap" id="presets"></div>
+    </form>
+    <div class="result" aria-live="polite">
+      <div class="small mute">Probability of death by end of follow-up</div>
+      <div class="big" id="pDeath">–</div>
+      <div class="outcomes" id="pOut"></div>
+      <div class="mayo" id="pMayo"></div>
+      <h3>What moved this estimate</h3>
+      <p class="small mute">Change in death probability when each value is replaced by the population average. Right of centre raises risk.</p>
+      <div class="why" id="pWhy"></div>
+      <p class="small mute" id="pModel"></p>
+    </div>
+  </div>
+</section>
+
+<style>
+.ev{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:28px;margin-top:10px}
+.callout{border-left:3px solid var(--cipher);padding:4px 0 4px 14px;margin:14px 0}
+@media(max-width:900px){.ev{grid-template-columns:1fr}}
+</style>
+<section class="view" id="v-evidence" aria-labelledby="h-ev">
+  <h1 id="h-ev">Encrypted federation matched pooled-data training on held-out patients</h1>
+  <p class="mute">Twenty repeated train/test splits. Every method had the same starting weights, data order and training budget, and the stopping point was chosen on validation patients, never test patients.</p>
+  <div class="ev">
+    <div>
+      <div class="scroll"><table><thead><tr><th>Method</th><th class="n">AUROC, death</th><th class="n">Macro-F1</th></tr></thead><tbody id="evRows"></tbody></table></div>
+      <div id="evCalls"></div>
+    </div>
+    <div>
+      <h3>Strongest drivers of predicted death (SHAP)</h3>
+      <div class="bars" id="evShap"></div>
+      <p class="small mute"><i class="sw" style="background:var(--ink)"></i>Factor in the Mayo risk score <i class="sw" style="background:var(--line);margin-left:12px"></i>Other</p>
+      <h3 style="margin-top:20px">Limits</h3>
+      <p class="small">Hospitals are simulated from one cohort, so real multi-site differences in equipment and populations are not captured. The Mayo score was derived on this same cohort, which flatters it. The outcome is status at end of follow-up, not a survival curve.</p>
+      <p class="small"><a href="https://github.com/Adityapuntambekar/fedrare-privacy-preserving-fl">Code and full results on GitHub</a></p>
+    </div>
+  </div>
+</section>
+
+</main>
+</div>
+
+<script id="bundle" type="application/json">null</script>
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = v => String(v).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const pct = (v, d = 0) => (100 * v).toFixed(d) + "%";
+const kb = b => b >= 1e6 ? (b / 1048576).toFixed(1) + " MB" : Math.round(b / 1024).toLocaleString() + " KB";
+const embedded = JSON.parse($("#bundle").textContent);
+const LIVE = !embedded;
+let B = embedded;
+const METHOD = {local:"Each hospital alone", central:"Centralized, data pooled", fedavg:"Federated, unencrypted", fedavg_ckks:"FedRare, encrypted", mayo:"Mayo PBC risk score"};
+
+/* ---------- model in the browser (same maths as app/engine.py) ---------- */
+function transform(p) {
+  const x = {};
+  for (const f of B.feature_order) {
+    let v = Number(p[f]);
+    if (f === "Age") v *= 365.25;
+    if (B.log_columns.includes(f)) v = Math.log(Math.max(v, 1e-6));
+    if (B.numeric.includes(f)) v = (v - B.scaler_mean[f]) / B.scaler_std[f];
+    x[f] = v;
+  }
+  return x;
+}
+function forward(x) {
+  const [W1, b1, W2, b2, W3, b3] = B.weights;
+  let h = B.feature_order.map(f => x[f]);
+  for (const [W, b, relu] of [[W1, b1, 1], [W2, b2, 1], [W3, b3, 0]]) {
+    h = W.map((row, i) => { const s = row.reduce((a, w, j) => a + w * h[j], b[i]); return relu ? Math.max(0, s) : s; });
+  }
+  const m = Math.max(...h), e = h.map(v => Math.exp(v - m)), z = e.reduce((a, b) => a + b);
+  return e.map(v => v / z);
+}
+function mayo(p) {
+  const ed = {0: 0, 1: 0.5, 2: 1}[Number(p.Edema)];
+  return 0.871 * Math.log(p.Bilirubin) - 2.53 * Math.log(p.Albumin) + 0.039 * Number(p.Age) + 2.38 * Math.log(p.Prothrombin) + 0.859 * ed;
+}
+function predict(p) {
+  const x = transform(p), pr = forward(x);
+  const why = B.feature_order.map(f => { const x2 = {...x, [f]: B.reference[f]}; return {f, d: pr[2] - forward(x2)[2]}; })
+    .sort((a, b) => Math.abs(b.d) - Math.abs(a.d));
+  const r = mayo(p), c = B.cohort_mayo;
+  let lo = 0, hi = c.length; while (lo < hi) { const m = (lo + hi) >> 1; c[m] < r ? lo = m + 1 : hi = m; }
+  return {pr, why, r, pctile: lo / c.length};
+}
+
+/* ---------- routing ---------- */
+const VIEWS = ["overview", "console", "hospitals", "clinic", "evidence"];
+function route() {
+  const v = VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "overview";
+  for (const n of VIEWS) $("#v-" + n).classList.toggle("on", n === v);
+  document.querySelectorAll(".rail a").forEach(a => a.setAttribute("aria-current", a.getAttribute("href") === "#" + v ? "page" : "false"));
+  if (v === "console") drawLoss();
+}
+addEventListener("hashchange", route);
+
+/* ---------- overview ---------- */
+function summaryOf(scope, method, metric) {
+  const r = (B.evidence.summary || []).find(s => s.scope === scope && s.method === method && s.metric === metric);
+  return r ? r.mean : NaN;
+}
+function overview() {
+  const fed = summaryOf("pooled", "fedavg_ckks", "auroc_death"), loc = summaryOf("pooled", "local", "auroc_death");
+  const up = B.last_run.log.at(-1).hospitals[0].upload_bytes;
+  const fid = B.evidence.fidelity || {};
+  $("#ovFacts").innerHTML = [
+    [fed.toFixed(3), `AUROC for death, up from ${loc.toFixed(3)} when each hospital trained alone`],
+    [kb(up), "encrypted upload per hospital per round"],
+    [fid.prediction_agreement === 1 ? "100%" : pct(fid.prediction_agreement || 0), "of predictions identical with and without encryption"],
+  ].map(([b, s]) => `<div class="fact"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+
+  const pos = [[92, 78], [428, 78], [92, 352], [428, 352]], C = [260, 215];
+  const edge = ([x, y]) => [x + (x < C[0] ? 76 : -76), y + (y < C[1] ? 46 : -46)];
+  let s = "";
+  pos.forEach(([x, y], i) => {
+    const h = B.hospitals[i];
+    const [ex, ey] = edge([x, y]);
+    s += `<path d="M${ex},${ey} L${C[0]},${C[1]}" stroke="var(--cipher)" stroke-width="2" stroke-dasharray="4 6" fill="none" opacity=".7"/>`;
+  });
+  pos.forEach(([x, y], i) => {
+    const h = B.hospitals[i];
+    s += `<g><rect x="${x - 76}" y="${y - 46}" width="152" height="92" rx="12" fill="var(--data-soft)" stroke="var(--data)" stroke-width="1.5"/>`;
+    for (let k = 0; k < 24; k++) s += `<circle cx="${x - 56 + (k % 8) * 16}" cy="${y - 8 + Math.floor(k / 8) * 12}" r="4" fill="var(--data)" opacity="${0.45 + (k % 3) * 0.2}"/>`;
+    s += `<text x="${x - 62}" y="${y - 24}" font-size="14" font-weight="700" fill="var(--ink)">Hospital ${i + 1}</text>`;
+    s += `<text x="${x - 62}" y="${y + 37}" font-size="12" fill="var(--mute)">${h.patients} patient records</text></g>`;
+    const [ex, ey] = edge([x, y]);
+    s += `<rect class="packet" x="-8" y="-5.5" width="16" height="11" rx="2" fill="var(--cipher)" style="offset-path:path('M${ex},${ey} L${C[0]},${C[1]}');animation-delay:${i * 0.6}s"/>`;
+  });
+  s += `<circle cx="${C[0]}" cy="${C[1]}" r="54" fill="var(--cipher-soft)" stroke="var(--cipher)" stroke-width="2"/>`;
+  s += `<text x="${C[0]}" y="${C[1] - 6}" text-anchor="middle" font-size="14" font-weight="700" fill="var(--ink)">Aggregator</text>`;
+  s += `<text x="${C[0]}" y="${C[1] + 14}" text-anchor="middle" font-size="12" fill="var(--mute)">public key only</text>`;
+  $("#netSvg").innerHTML = s;
+}
+
+/* ---------- console ---------- */
+let runLog = [], runMeta = {}, replayTimer = null, pollTimer = null;
+function renderConsole() {
+  const total = runMeta.rounds || 12, last = runLog.at(-1), best = last ? last.best_round : 0;
+  $("#roundDots").innerHTML = Array.from({length: total}, (_, i) =>
+    `<span class="rd${i < runLog.length ? " done" : ""}${i + 1 === best ? " best" : ""}" title="Round ${i + 1}">${i + 1}</span>`).join("");
+  if (!last) { $("#srvBytes").innerHTML = `<p class="small mute">Start a run to see what the server receives.</p>`; $("#costRows").innerHTML = ""; drawLoss(); return; }
+  const enc = runMeta.encrypted;
+  $("#srvMeta").textContent = `round ${last.round}`;
+  $("#srvBytes").innerHTML = enc
+    ? last.hospitals.map(h => `<div class="bytes mono"><span class="who">Hospital ${h.id} · ${kb(h.upload_bytes)}</span>${esc(h.ciphertext_preview.match(/.{1,2}/g).join(" "))} …</div>`).join("")
+      + `<div class="bytes mono"><span class="who">Encrypted average sent back</span>${esc(last.aggregate_preview.match(/.{1,2}/g).join(" "))} …</div>`
+    : `<p class="warn">Encryption is off. The server is receiving every hospital's model weights as readable numbers (${last.hospitals[0].plaintext_bytes.toLocaleString()} bytes each).</p>`;
+  $("#hosMeta").textContent = `best so far: round ${best}`;
+  $("#costRows").innerHTML = last.hospitals.map(h => `<tr><td>Hospital ${h.id}</td><td class="n">${h.train_ms} ms</td><td class="n">${enc ? h.encrypt_ms + " ms" : "–"}</td><td class="n">${kb(h.upload_bytes)}</td><td class="n">${kb(h.plaintext_bytes)}</td></tr>`).join("");
+  $("#aggLine").textContent = `Server aggregation: ${last.server_aggregate_ms} ms, ${enc ? "on ciphertexts without decrypting" : "on readable weights"}.`;
+  drawLoss();
+}
+function drawLoss() {
+  const s = $("#lossSvg"); if (!s || !s.clientWidth) return;
+  const W = s.clientWidth, H = s.clientHeight, L = 44, R = 40, T = 12, Bm = 28, n = runMeta.rounds || 12;
+  if (!runLog.length) { s.innerHTML = ""; return; }
+  const vl = runLog.map(r => r.val_loss), au = runLog.map(r => r.test_auroc);
+  const v0 = Math.min(...vl) * 0.95, v1 = Math.max(...vl) * 1.05, a0 = 0.6, a1 = 0.95;
+  const X = i => L + (W - L - R) * (i / Math.max(n - 1, 1)), Yv = v => T + (H - T - Bm) * (1 - (v - v0) / (v1 - v0)), Ya = v => T + (H - T - Bm) * (1 - (v - a0) / (a1 - a0));
+  const line = (arr, Y, c) => `<polyline fill="none" stroke="${c}" stroke-width="2.2" points="${arr.map((v, i) => X(i) + "," + Y(v)).join(" ")}"/>` + arr.map((v, i) => `<circle cx="${X(i)}" cy="${Y(v)}" r="3" fill="${c}"/>`).join("");
+  let g = `<line x1="${L}" x2="${W - R}" y1="${H - Bm}" y2="${H - Bm}" stroke="var(--line)"/>`;
+  for (let i = 0; i < n; i += Math.ceil(n / 6)) g += `<text x="${X(i)}" y="${H - 8}" font-size="12" text-anchor="middle" fill="var(--mute)">${i + 1}</text>`;
+  g += `<text x="${L - 6}" y="${Yv(v1) + 4}" font-size="12" text-anchor="end" fill="var(--data)">${v1.toFixed(2)}</text><text x="${L - 6}" y="${Yv(v0)}" font-size="12" text-anchor="end" fill="var(--data)">${v0.toFixed(2)}</text>`;
+  g += `<text x="${W - R + 6}" y="${Ya(0.9) + 4}" font-size="12" fill="var(--ink)">0.90</text><text x="${W - R + 6}" y="${Ya(0.7) + 4}" font-size="12" fill="var(--ink)">0.70</text>`;
+  const best = runLog.at(-1).best_round;
+  if (best) g += `<line x1="${X(best - 1)}" x2="${X(best - 1)}" y1="${T}" y2="${H - Bm}" stroke="var(--data)" stroke-dasharray="3 4"/>`;
+  s.innerHTML = g + line(vl, Yv, "var(--data)") + line(au, Ya, "var(--ink)");
+}
+const drawObs = new ResizeObserver(drawLoss); drawObs.observe($("#lossSvg"));
+
+async function startRun(ev) {
+  ev.preventDefault();
+  const rounds = +$("#fRounds").value, local_epochs = +$("#fEpochs").value, encrypted = $("#fEnc").checked;
+  runLog = []; runMeta = {rounds, encrypted}; renderConsole();
+  $("#runBtn").disabled = true;
+  if (!LIVE) {
+    const rec = B.last_run;
+    runMeta = {rounds: rec.rounds, encrypted: rec.encrypted};
+    $("#runState").textContent = `Replaying a recorded run (${rec.rounds} rounds, ${rec.local_epochs} local epochs, encrypted). Run the app locally to train live.`;
+    let i = 0; clearInterval(replayTimer);
+    replayTimer = setInterval(() => { runLog.push(rec.log[i++]); renderConsole();
+      if (i >= rec.log.length) { clearInterval(replayTimer); $("#runBtn").disabled = false; $("#runState").textContent = `Replay finished. Model chosen at round ${rec.model.chosen_round}.`; } }, 650);
+    return;
+  }
+  try {
+    const r = await fetch("/api/federation/run", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({rounds, local_epochs, encrypted})});
+    if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
+    const {id} = await r.json();
+    $("#runState").textContent = "Training…";
+    clearInterval(pollTimer);
+    pollTimer = setInterval(async () => {
+      const j = await (await fetch("/api/federation/" + id)).json();
+      runLog = j.log; renderConsole();
+      if (j.status !== "running") {
+        clearInterval(pollTimer); $("#runBtn").disabled = false;
+        if (j.status === "failed") { $("#runState").textContent = "Training stopped: " + j.error; return; }
+        $("#runState").textContent = `Finished. Model from round ${j.model.chosen_round} is now used for patient prognosis.`;
+        B = await (await fetch("/api/bundle")).json(); renderClinic();
+      }
+    }, 400);
+  } catch (e) { $("#runBtn").disabled = false; $("#runState").textContent = "Could not start training: " + e.message; }
+}
+$("#runForm").addEventListener("submit", startRun);
+
+/* ---------- hospitals ---------- */
+let curH = 0;
+function hospitals() {
+  $("#hTabs").innerHTML = B.hospitals.map((h, i) => `<button class="tab" role="tab" aria-selected="${i === curH}" data-i="${i}">Hospital ${h.id}</button>`).join("");
+  const h = B.hospitals[curH], up = B.last_run.log.at(-1).hospitals[curH];
+  const stages = h.stage_counts, sMax = Math.max(...stages), oc = h.outcome_counts;
+  const own = m => summaryOf(`hospital_${h.id}`, m, "auroc_death");
+  const comp = (B.evidence.comparisons || []).find(c => c.scope === `hospital_${h.id}`);
+  $("#hBody").innerHTML = `
+    <h2>${esc(h.name.split("·")[1] || h.name).trim().replace(/^./, c => c.toUpperCase())}</h2>
+    <div class="stayleave">
+      <div class="pane data"><span class="small">Stays at this hospital</span><b>${h.patients} patient records</b><span class="small mute">${h.train} for training, ${h.test} held out for testing</span></div>
+      <div class="pane cipher"><span class="small">Leaves this hospital each round</span><b>${kb(up.upload_bytes)} of ciphertext</b><span class="small mute">one encrypted model update, ${up.encrypt_ms} ms to encrypt</span></div>
+    </div>
+    <div class="split">
+      <div>
+        <h3>Disease stage of its patients</h3>
+        <div class="bars">${stages.map((c, i) => `<div class="row"><span>Stage ${i + 1}</span><span class="bar"><i style="width:${(100 * c / sMax).toFixed(1)}%"></i></span><span class="v">${c}</span></div>`).join("")}</div>
+        <h3 style="margin-top:18px">Outcomes by end of follow-up</h3>
+        <div class="bars">${[["Alive", oc.alive], ["Transplant", oc.transplant], ["Died", oc.died]].map(([l, c]) => `<div class="row"><span>${l}</span><span class="bar"><i style="width:${(100 * c / h.patients).toFixed(1)}%"></i></span><span class="v">${pct(c / h.patients)}</span></div>`).join("")}</div>
+        <p class="small mute">Median age ${h.median_age_years} years, median bilirubin ${h.median_bilirubin} mg/dL.</p>
+      </div>
+      <div>
+        <h3>Predicting death in its own patients</h3>
+        <div class="stayleave">
+          <div class="cmp"><span class="mute">Trained alone</span><b>${own("local").toFixed(3)}</b></div>
+          <div class="cmp"><span class="mute">With FedRare</span><b style="color:var(--data)">${own("fedavg_ckks").toFixed(3)}</b></div>
+        </div>
+        <p class="small">${comp ? (comp.mean_diff_auroc >= 0.005 ? `Joining the federation raised AUROC by ${comp.mean_diff_auroc.toFixed(3)}, better in ${comp.wins} of ${comp.n_repeats} splits (p = ${comp.wilcoxon_p < 0.001 ? "< 0.001" : comp.wilcoxon_p.toFixed(3)}).` : `This hospital was already strong alone; joining changed AUROC by ${comp.mean_diff_auroc.toFixed(3)} (p = ${comp.wilcoxon_p.toFixed(2)}), within noise.`) : ""}</p>
+        <p class="small mute">Mayo risk score on the same patients: ${own("mayo").toFixed(3)}. Mean of 20 splits.</p>
+      </div>
+    </div>`;
+}
+$("#hTabs").addEventListener("click", e => { const b = e.target.closest(".tab"); if (b) { curH = +b.dataset.i; hospitals(); } });
+
+/* ---------- clinic ---------- */
+const PRESETS = {
+  "Typical patient": null,
+  "Early, stable disease": {Age: 46, Bilirubin: 0.7, Albumin: 3.9, Prothrombin: 10.2, Edema: 0, Stage: 2, Ascites: 0, Hepatomegaly: 0, Spiders: 0},
+  "Advanced, decompensating": {Age: 61, Bilirubin: 9.8, Albumin: 2.7, Prothrombin: 12.8, Edema: 2, Stage: 4, Ascites: 1, Hepatomegaly: 1, Spiders: 1},
+};
+const MAIN = ["Age", "Sex", "Bilirubin", "Albumin", "Prothrombin", "Edema", "Stage", "Ascites"];
+let patient = {};
+function buildForm() {
+  const field = f => {
+    const id = "p-" + f.key, unit = f.unit ? ` (${esc(f.unit)})` : "";
+    const ctl = f.choices
+      ? `<select id="${id}" data-k="${f.key}">${f.choices.map(([v, l]) => `<option value="${v}">${esc(l)}</option>`).join("")}</select>`
+      : `<input id="${id}" data-k="${f.key}" type="number" inputmode="decimal" step="any" min="0">`;
+    return `<label for="${id}">${esc(f.label)}${unit}${ctl}</label>`;
+  };
+  const byKey = Object.fromEntries(B.features.map(f => [f.key, f]));
+  $("#pForm").insertAdjacentHTML("beforeend",
+    MAIN.map(k => field(byKey[k])).join("") +
+    `<details class="more"><summary>More laboratory values</summary><div class="form" style="margin-top:8px">${B.features.filter(f => !MAIN.includes(f.key)).map(field).join("")}</div></details><p class="err wide" id="pErr"></p>`);
+  $("#presets").innerHTML = Object.keys(PRESETS).map(n => `<button type="button" class="btn" aria-pressed="false" data-p="${esc(n)}">${esc(n)}</button>`).join("");
+  $("#presets").addEventListener("click", e => { const b = e.target.closest("[data-p]"); if (b) loadPreset(b.dataset.p); });
+  $("#pForm").addEventListener("input", e => { const k = e.target.dataset.k; if (k) { patient[k] = e.target.value;
+    document.querySelectorAll("#presets .btn").forEach(b => b.setAttribute("aria-pressed", "false")); renderClinic(); } });
+  loadPreset("Typical patient");
+}
+function loadPreset(n) {
+  document.querySelectorAll("#presets .btn").forEach(b => b.setAttribute("aria-pressed", b.dataset.p === n));
+  patient = Object.fromEntries(B.features.map(f => [f.key, f.default]));
+  Object.assign(patient, PRESETS[n] || {});
+  for (const f of B.features) { const el = $("#p-" + f.key); if (el) el.value = f.choices ? Math.round(patient[f.key]) : patient[f.key]; }
+  renderClinic();
+}
+function renderClinic() {
+  if (!B || !$("#p-Age")) return;
+  const bad = ["Age", "Bilirubin", "Albumin", "Prothrombin"].filter(k => !(Number(patient[k]) > 0));
+  $("#pErr").textContent = bad.length ? `Enter a value above 0 for ${bad.map(k => B.features.find(f => f.key === k).label.toLowerCase()).join(", ")}.` : "";
+  if (bad.length) return;
+  const {pr, why, r, pctile} = predict(patient);
+  $("#pDeath").textContent = pct(pr[2]);
+  $("#pOut").innerHTML = [["Alive", pr[0], "var(--data)"], ["Transplant", pr[1], "var(--mute)"], ["Died", pr[2], "var(--risk)"]]
+    .map(([l, v, c]) => `<div class="row"><span>${l}</span><span class="bar"><i style="width:${(100 * v).toFixed(1)}%;background:${c}"></i></span><span class="v">${pct(v)}</span></div>`).join("");
+  $("#pMayo").innerHTML = `<b>Mayo risk score ${r.toFixed(2)}</b><br><span class="small">Higher than ${pct(pctile)} of patients in the source cohort. The score uses bilirubin, albumin, prothrombin time, age and edema.</span>`;
+  const top = why.slice(0, 7), mx = Math.max(0.05, ...top.map(w => Math.abs(w.d)));
+  $("#pWhy").innerHTML = top.map(w => { const lab = B.features.find(f => f.key === w.f).label, wd = 50 * Math.abs(w.d) / mx;
+    return `<div class="row"><span>${esc(lab)}</span><span class="track"><i style="${w.d >= 0 ? `left:50%;background:var(--risk)` : `right:50%;background:var(--data)`};width:${wd.toFixed(1)}%"></i></span><span class="v">${w.d >= 0 ? "+" : "−"}${pct(Math.abs(w.d))}</span></div>`; }).join("");
+  const m = B.model;
+  $("#pModel").textContent = `Model: ${m.encrypted ? "encrypted" : "unencrypted"} federated run, round ${m.chosen_round}, held-out AUROC ${m.test_auroc}. Inputs scaled with statistics the hospitals pooled under encryption.`;
+}
+
+/* ---------- evidence ---------- */
+function evidence() {
+  const order = ["local", "central", "fedavg", "fedavg_ckks", "mayo"], S = B.evidence.summary || [];
+  const g = (m, k) => S.find(s => s.scope === "pooled" && s.method === m && s.metric === k);
+  $("#evRows").innerHTML = order.map(m => { const a = g(m, "auroc_death"), f = g(m, "macro_f1"), me = m === "fedavg_ckks";
+    return `<tr${me ? ' style="font-weight:700"' : ""}><td>${METHOD[m]}</td><td class="n">${a.mean.toFixed(3)} ± ${a.sd.toFixed(3)}</td><td class="n">${f ? f.mean.toFixed(3) : "–"}</td></tr>`; }).join("");
+  const C = B.evidence.comparisons || [], c = s => C.find(x => x.scope === "pooled" && x.comparison === s), fid = B.evidence.fidelity || {};
+  const loc = c("fedavg_ckks - local"), cen = c("fedavg_ckks - central"), may = c("fedavg_ckks - mayo");
+  $("#evCalls").innerHTML = [
+    `Better than training alone in ${loc.wins} of ${loc.n_repeats} splits (+${loc.mean_diff_auroc.toFixed(3)} AUROC, p < 0.001).`,
+    `Level with pooling all data in one place (${cen.mean_diff_auroc >= 0 ? "+" : ""}${cen.mean_diff_auroc.toFixed(3)}, p = ${cen.wilcoxon_p.toFixed(2)}).`,
+    `Encryption changed predicted probabilities by at most ${Number(fid.max_abs_prob_diff).toExponential(0)}.`,
+    `Level with the Mayo score (${may.mean_diff_auroc.toFixed(3)}, p = ${may.wilcoxon_p.toFixed(2)}), which was built on this cohort.`,
+  ].map(t => `<p class="callout">${esc(t)}</p>`).join("");
+  const sh = (B.evidence.shap || []).slice(0, 8), mx = sh[0]?.mean_abs_shap || 1;
+  $("#evShap").innerHTML = sh.map(r => `<div class="row"><span>${esc((B.features.find(f => f.key === r.feature) || {label: r.feature}).label)}</span><span class="bar"><i style="width:${(100 * r.mean_abs_shap / mx).toFixed(1)}%;background:${r.in_mayo_score ? "var(--ink)" : "var(--line)"}"></i></span><span class="v">${r.mean_abs_shap.toFixed(3)}</span></div>`).join("");
+}
+
+/* ---------- start ---------- */
+async function boot() {
+  try {
+    if (LIVE) B = await (await fetch("/api/bundle")).json();
+  } catch (e) { document.querySelector("main").innerHTML = `<h1>The FedRare server is not running</h1><p>Start it with <code>uvicorn app.server:app --port 8000</code> from the repository folder, then reload this page.</p>`; return; }
+  $("#modeTag").textContent = LIVE ? "Live: real encryption" : "Recorded run";
+  $("#coIntro").textContent = LIVE
+    ? "Trains the four hospitals together right now on this machine, with real CKKS encryption. Each round takes about a second."
+    : "This hosted copy replays a real encrypted run recorded on the FedRare server. Run the app from the GitHub repository to train live.";
+  runMeta = {rounds: B.last_run.rounds, encrypted: B.last_run.encrypted}; runLog = B.last_run.log.slice();
+  overview(); hospitals(); buildForm(); evidence(); renderConsole(); route();
+}
+window.FedRare = {predict: p => predict(p)};  /* used by the automated tests */
+boot();
+}
+</script>
+</body>
+</html>
