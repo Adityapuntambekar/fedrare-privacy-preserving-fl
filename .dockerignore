@@ -4,3 +4,5 @@ __pycache__/
 .git/
 results/charts/
 *.log
+# Keys are mounted at runtime (see docker-compose.yml), never baked into images
+keys/
