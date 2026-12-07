@@ -372,6 +372,10 @@ class FederationEngine:
             evidence["comparisons"] = pd.read_csv(os.path.join(ev, "comparisons.csv")).round(5).to_dict("records")
             evidence["shap"] = pd.read_csv(os.path.join(ev, "shap_importance.csv")).round(6).to_dict("records")
             evidence["fidelity"] = pd.read_csv(os.path.join(ev, "encryption_fidelity.csv")).max(numeric_only=True).to_dict()
+        for key, path in [("attacks", ("attacks", "summary.csv")), ("pitfalls", ("pitfalls", "summary.csv"))]:
+            f = os.path.join(ROOT, "results", *path)
+            if os.path.exists(f):  # from experiments/attacks.py and experiments/pitfalls.py
+                evidence[key] = pd.read_csv(f).round(6).replace({np.nan: None}).to_dict("records")
         return evidence
 
     def bundle(self) -> dict:
