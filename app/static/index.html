@@ -282,7 +282,9 @@ tbody tr:last-child td{border-bottom:0}
 .rng::-moz-range-track{height:4px;border-radius:99px;background:var(--line)}
 .rng::-webkit-slider-thumb{-webkit-appearance:none;width:18px;height:18px;margin-top:-7px;border-radius:50%;background:var(--surface);border:3px solid var(--cipher);box-shadow:0 1px 4px var(--sh2)}
 .rng::-moz-range-thumb{width:12px;height:12px;border-radius:50%;background:var(--surface);border:3px solid var(--cipher)}
-.hint{display:flex;justify-content:space-between;font-size:11.5px;color:var(--mute);margin-top:2px;font-variant-numeric:tabular-nums}
+.hint{display:grid;grid-template-columns:auto 1fr auto;column-gap:8px;font-size:11.5px;color:var(--mute);margin-top:2px;font-variant-numeric:tabular-nums}
+.hint .rk{grid-column:1/-1;grid-row:2;text-align:center}
+.hint span:last-child{text-align:right}
 .segs{display:flex;gap:4px;flex-wrap:wrap;margin-top:6px}
 .segs input{position:absolute;opacity:0;pointer-events:none}
 .segs label{flex:1 1 auto;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:38px;padding:3px 10px;border-radius:9px;background:var(--surface-2);cursor:pointer;font-size:13.5px;font-weight:400;text-align:center;line-height:1.2;transition:background .15s}
@@ -537,7 +539,7 @@ dialog#cmdk[open]{animation:pop .18s var(--ease)}
     <div class="card">
       <h2>Strongest drivers of predicted death (SHAP)</h2>
       <div class="bars" id="evShap"></div>
-      <div class="legend"><span><i class="sw" style="background:var(--cipher)"></i>Factor in the Mayo risk score</span><span><i class="sw" style="background:var(--line)"></i>Other</span></div>
+      <div class="legend"><span><i class="sw" style="background:var(--ink)"></i>Factor in the Mayo risk score</span><span><i class="sw" style="background:var(--line)"></i>Other</span></div>
       <h3 style="margin-top:20px">Limits</h3>
       <ul class="limits">
         <li>Hospitals are simulated from one cohort, so real multi-site differences in equipment and populations are not captured.</li>
@@ -548,6 +550,7 @@ dialog#cmdk[open]{animation:pop .18s var(--ease)}
       <p class="small"><a href="https://github.com/Adityapuntambekar/fedrare-privacy-preserving-fl">Code and full results on GitHub</a></p>
     </div>
   </div>
+  <div class="ev" id="evPrivacy" style="margin-top:16px"></div>
 </section>
 
 </main>
@@ -1090,7 +1093,7 @@ function updateModelPill() {
   const m = B.model || {};
   $("#modelDot").classList.toggle("busy", CON.running);
   $("#modelTitle").textContent = CON.running ? `Training · round ${Math.min(CON.log.length + 1, CON.meta.rounds)} of ${CON.meta.rounds}` : "Model live";
-  $("#modelSub").textContent = `${m.encrypted ? "Encrypted" : "Unencrypted"} run, round ${m.chosen_round}, AUROC ${f3(m.test_auroc)}`;
+  $("#modelSub").textContent = `${m.encrypted ? "Encrypted" : "Unencrypted"} run, round ${m.chosen_round}, AUROC ${f3(m.test_auroc)} on this run's test split`;
 }
 
 /* ======================================================= hospitals */
@@ -1281,7 +1284,7 @@ function renderClinic() {
       const el = $(`[data-d="${f.key}-${v}"]`); if (!el) continue;
       if (Number(patient[f.key]) === v) { el.textContent = ""; el.className = ""; continue; }
       const xr = x.slice(); xr[i] = tf(i, v); const d = forward(xr)[2] - pr[2];
-      el.textContent = Math.abs(d) < 0.0005 ? "±0" : (d > 0 ? "+" : "−") + (100 * Math.abs(d)).toFixed(1);
+      el.textContent = Math.abs(d) < 0.0005 ? "±0" : (d > 0 ? "+" : "−") + (100 * Math.abs(d)).toFixed(1) + " pts";
       el.className = Math.abs(d) < 0.005 ? "" : d > 0 ? "up" : "dn";
     }
   }
@@ -1330,7 +1333,32 @@ function evidence() {
     s += `<circle cx="${X(a.mean)}" cy="${y}" r="${me ? 7 : 5.5}" fill="${col}"/><text x="${X(a.mean)}" y="${y - 11}" text-anchor="middle" font-size="12" fill="${col}" font-weight="700">${a.mean.toFixed(3)}</text>`; });
   $("#evForest").setAttribute("viewBox", `0 0 ${W} ${H}`); $("#evForest").innerHTML = s;
   const sh = (B.evidence.shap || []).slice(0, 8), mx = sh[0]?.mean_abs_shap || 1;
-  $("#evShap").innerHTML = sh.map(r => `<div class="row"><span>${esc(LABEL(r.feature))}</span><span class="bar"><i style="width:${(100 * r.mean_abs_shap / mx).toFixed(1)}%;background:${r.in_mayo_score ? "var(--cipher)" : "var(--line)"}"></i></span><span class="v">${r.mean_abs_shap.toFixed(3)}</span></div>`).join("");
+  $("#evShap").innerHTML = sh.map(r => `<div class="row"><span>${esc(LABEL(r.feature))}</span><span class="bar"><i style="width:${(100 * r.mean_abs_shap / mx).toFixed(1)}%;background:${r.in_mayo_score ? "var(--ink)" : "var(--line)"}"></i></span><span class="v">${r.mean_abs_shap.toFixed(3)}</span></div>`).join("");
+}
+
+function privacyEvidence() {
+  const A = B.evidence.attacks || [], Pf = B.evidence.pitfalls || [];
+  if (!A.length && !Pf.length) { $("#evPrivacy").hidden = true; return; }
+  const a = (att, tgt, when) => A.find(r => r.attack === att && r.target === tgt && r.when === when) || {};
+  const late = A.find(r => r.attack === "membership_inference" && r.target === "hospital_update_plaintext" && r.when !== "early_stopped_round") || {};
+  const stop = a("membership_inference", "hospital_update_plaintext", "early_stopped_round"), glob = a("membership_inference", "global_model", "early_stopped_round");
+  const rec = bs => (A.find(r => r.attack === "gradient_reconstruction" && r.target === "batch_" + bs) || {}).mean;
+  const rows = [
+    ["Was this patient in a hospital's training set?", `AUC ${f3(stop.mean)} at the chosen round, ${f3(late.mean)} after ${String(late.when || "").replace("round_", "")} rounds`],
+    ["Same question, from the averaged model (hospitals only)", `AUC ${f3(glob.mean)}`],
+    ["Exact lab values from one gradient step on 1–4 patients", `${pct(Math.min(rec(1) ?? 0, rec(2) ?? 0, rec(4) ?? 0))}–100% of patients`],
+  ];
+  const pf = (c, k) => Pf.find(r => r.condition === c && r.metric === k) || {};
+  const conds = [["correct", "Correct protocol"], ["leaky_preprocess", "+ scaling fitted on all patients"], ["test_selection", "+ round picked on test set"],
+    ["training_metric", "+ scored on training patients"], ["original_protocol", "First FedRare version, as reported"], ["original_protocol_true_test", "First FedRare version, true test"]];
+  $("#evPrivacy").innerHTML = `
+    <div class="card"><h2>What an unencrypted server could learn</h2>
+      <p class="small mute">Attacks on the same data and protocol when hospitals send plaintext updates; 0.5 AUC is guessing. FedRare's server holds only ciphertext, so for it every attack is guessing.</p>
+      <div class="scroll"><table><thead><tr><th style="width:55%">Attack</th><th>Result</th></tr></thead><tbody>${rows.map(([q, v]) => `<tr><td>${esc(q)}</td><td>${esc(v)}</td></tr>`).join("")}</tbody></table></div></div>
+    <div class="card"><h2>How evaluation mistakes inflate results</h2>
+      <p class="small mute">One mistake added at a time to the correct protocol, 20 splits.</p>
+      <div class="scroll"><table><thead><tr><th>Protocol</th><th class="n">Accuracy</th><th class="n">AUROC, death</th></tr></thead><tbody>${conds.map(([c, l]) => { const ac = pf(c, "accuracy"), au = pf(c, "auroc_death"), me = c === "correct";
+        return `<tr${me ? ' style="font-weight:700"' : ""}><td>${esc(l)}</td><td class="n">${f3(ac.mean)}</td><td class="n">${f3(au.mean)}</td></tr>`; }).join("")}</tbody></table></div></div>`;
 }
 
 /* ======================================================= command palette + keys */
@@ -1402,7 +1430,7 @@ async function boot() {
   encUpload = (rec.encrypted && rec.log.at(-1)?.hospitals[0].upload_bytes) || 0;
   loadHistory();
   if (rec.model) addHistory({...CON.meta, replay: !LIVE}, rec.log, rec.model);
-  overview(); buildControls(); hospitals(); buildForm(); evidence(); renderHistory();
+  overview(); buildControls(); hospitals(); buildForm(); evidence(); privacyEvidence(); renderHistory();
   $("#co-svg").classList.toggle("plain", !CON.meta.encrypted);
   renderConsole(); updateModelPill(); route();
   $("#runState").textContent = rec.model ? `Showing the run behind the current model (${rec.encrypted ? "encrypted" : "unencrypted"}, ${rec.rounds} rounds × ${rec.local_epochs} epochs).` : "";
