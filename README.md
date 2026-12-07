@@ -52,6 +52,54 @@ line = median. (b) Mean AUROC at each hospital's own test patients, alone vs
 FedRare (H1 = early-stage clinic ... H4 = transplant centre). (c) Encrypted
 upload per hospital per round; log scale.*
 
+## What encryption protects against
+
+`experiments/attacks.py` measures what an honest-but-curious server could
+learn if hospitals sent **unencrypted** updates, on the same data, model and
+protocol, over 20 splits. FedRare's server sees only CKKS ciphertexts and holds
+no secret key, so for it every one of these attacks is reduced to guessing.
+
+| Attack on unencrypted updates | Result |
+|---|---|
+| Was this patient in hospital *h*'s training set? (loss-threshold membership inference on *h*'s update) | AUC 0.556 ± 0.027 at the typical stopping round, rising to 0.653 ± 0.026 after 30 rounds; worst single hospital-round 0.80 (0.5 = chance) |
+| Same attack on the averaged model (which in FedRare only hospitals see) | AUC 0.514 at the stopping round, 0.610 after 30 rounds |
+| Exact reconstruction of patient lab values from one gradient step (FedSGD reference) | 100% of patients for 1–2 patients per step, 99% for 4, 60% for 8, 9% for 16 |
+| Ranking hospitals by mortality from the output-layer bias, no auxiliary data | Failed: rank correlation −0.11 (round 1), −0.69 (round 2), i.e. inverted |
+
+Takeaways: individual updates leak more than the average, which is exactly
+what encryption hides from the server; early stopping also limits leakage;
+the averaged model still carries a small residual risk among participating
+hospitals, which differential privacy (not implemented) would address. The
+gradient attack does not apply directly to FedRare's multi-epoch updates; it
+shows why update contents are sensitive at all.
+
+![Privacy attacks](results/figures/fedrare_privacy_attacks.png)
+
+## How common evaluation mistakes inflate results
+
+`experiments/pitfalls.py` adds one mistake at a time to the correct protocol
+(20 splits, paired comparison):
+
+| Protocol | Accuracy | AUROC, death |
+|---|---|---|
+| Correct (federated train-only preprocessing, validation-chosen round, held-out test) | 0.749 | 0.848 |
+| + scaling and imputation fitted on all patients | 0.747 | 0.853 (+0.005, p = 0.004) |
+| + round picked on the test set | 0.752 | 0.856 (+0.008, p < 0.001) |
+| + scored on training patients | 0.807 (+0.058) | 0.920 (+0.072) |
+| **First FedRare version, as reported** | **0.906 (+0.157)** | **0.978 (+0.130)** |
+| First FedRare version, measured on held-out patients | 0.724 | 0.828 |
+
+The first version's reported ~0.9 accuracy is reproduced exactly; the same
+model scores 0.72 on patients it never saw. Inflated in 20 of 20 splits.
+
+![Evaluation pitfalls](results/figures/fedrare_pitfalls.png)
+
+```bash
+python experiments/attacks.py --repeats 20    # ~2 min
+python experiments/pitfalls.py --repeats 20   # ~3 min
+python experiments/report_privacy.py          # both figures
+```
+
 ## The FedRare app
 
 A web app with three views of the same federation, for a live demo:
@@ -190,7 +238,10 @@ fedrare/
 ├── experiments/
 │   ├── evaluate.py            # baselines x 20 splits, early stopping, Mayo score
 │   ├── report.py              # paired statistics + main figure
-│   └── explain.py             # SHAP feature importance
+│   ├── explain.py             # SHAP feature importance
+│   ├── attacks.py             # what an unencrypted server could learn
+│   ├── pitfalls.py            # how evaluation mistakes inflate results
+│   └── report_privacy.py      # figures for the two above
 ├── run_simulation.py          # ** recommended ** one-command quickstart
 ├── requirements.txt / pyproject.toml
 └── PROGRESS.md
@@ -405,6 +456,8 @@ each hospital's model generalize better than it could alone.
 - Flower community "FedHomo" example (referenced for overall pattern, not copied): https://flower.ai/apps/alecatalfamo/fedhomo
 - TenSEAL (CKKS homomorphic encryption library): https://github.com/OpenMined/TenSEAL
 - CKKS scheme paper (Cheon, Kim, Kim, Song, 2017): https://eprint.iacr.org/2016/421.pdf
+- Membership inference: Yeom S, Giacomelli I, Fredrikson M, Jha S. Privacy risk in machine learning: analyzing the connection to overfitting. IEEE CSF 2018. doi:10.1109/CSF.2018.00027
+- CKKS decryption-result attacks: Li B, Micciancio D. On the security of homomorphic encryption on approximate numbers. EUROCRYPT 2021. doi:10.1007/978-3-030-77870-5_23 (why FedRare's server must never see decrypted results)
 - Mayo PBC risk score: Dickson ER, Grambsch PM, Fleming TR, Fisher LD, Langworthy A. Prognosis in primary biliary cirrhosis: model for decision making. Hepatology. 1989;10(1):1-7.
 - SHAP: Lundberg SM, Lee SI. A unified approach to interpreting model predictions. NeurIPS 2017.
 - UCI Cirrhosis Patient Survival Prediction dataset (id 878): https://archive.ics.uci.edu/dataset/878/cirrhosis+patient+survival+prediction+dataset

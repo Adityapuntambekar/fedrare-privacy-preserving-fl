@@ -1,0 +1,13 @@
+attack,target,when,mean,sd,max_single
+membership_inference,hospital_update_plaintext,early_stopped_round,0.5556936130175295,0.026528150100651165,0.715311004784689
+membership_inference,hospital_update_plaintext,round_30,0.6529453869788622,0.026437696382426473,0.803030303030303
+membership_inference,global_model,early_stopped_round,0.5138907386854112,0.024779524387708595,0.559329140461216
+membership_inference,global_model,round_30,0.6100610432852387,0.02255317262198492,0.6468615119003576
+mortality_ranking,hospital_update_plaintext,round_1,-0.10999999999999999,0.5087652752135879,0.15
+mortality_ranking,hospital_update_plaintext,round_2,-0.69,0.38099592482970485,0.05
+gradient_reconstruction,batch_1,single_step_from_init,1.0,0.0,1.0
+gradient_reconstruction,batch_2,single_step_from_init,1.0,0.0,2.0
+gradient_reconstruction,batch_4,single_step_from_init,0.99,0.04911273054420349,4.0
+gradient_reconstruction,batch_8,single_step_from_init,0.6025,0.15987196510373747,8.0
+gradient_reconstruction,batch_16,single_step_from_init,0.0884375,0.07473715982725879,6.0
+all,fedrare_server_ciphertext_only,any,,,
