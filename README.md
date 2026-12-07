@@ -102,30 +102,40 @@ python experiments/report_privacy.py          # both figures
 
 ## The FedRare app
 
-A web app with three views of the same federation, for a live demo:
+A single-page web app for a live demo, designed as a stained liver biopsy
+under a microscope. The page sits on a field of liver tissue drawn in code
+(lobules, hepatocyte cords, central veins, portal triads) that pulls into
+focus on load. The sections are objective magnifications, each zooming
+further in. The colours follow H&E staining: eosin pink for tissue and
+patient data that stays put, hematoxylin violet for encrypted traffic.
 
-- **Federation console**: start (or stop) encrypted training across the four
-  hospitals. Rounds stream to the browser as they finish (Server-Sent Events)
-  and an optional presenter pace plays them back slowly enough to follow.
-  Shows a live network, a privacy ledger of everything that crossed the wire,
-  a clickable round timeline, the same update seen two ways (the ciphertext
-  bytes the server receives vs the weights only the hospital can read), the
-  measured CKKS error against the exact average, the per-hospital cost of
-  encryption, and the validation curve that picks the model. Finished runs
-  can be overlaid: train once with encryption on and once with it off to see
-  the curves coincide.
-- **Hospitals**: what stays at each site (its patients) versus what leaves
-  (one encrypted update), and how much each site gained by joining.
-- **Patient prognosis**: enter a patient's labs and get the federated model's
-  outcome probabilities, the Mayo risk score against the cohort, and which
-  values moved the estimate. A risk curve above each lab slider shows how the
-  estimate changes across that value, option buttons show what choosing them
-  would change, and a pinned baseline lets you compare scenarios. Runs in the
-  browser. Research prototype, not for clinical use.
-- **Evidence**: the evaluation results, SHAP drivers and limitations.
+- **4× Network**: the federation drawn as an annotated atlas figure: one
+  hepatic lobule with the four hospitals at its corners and the aggregator at
+  the central vein. Start (or stop) real CKKS-encrypted training from here,
+  choosing rounds, local epochs and whether to encrypt. Rounds stream to the
+  browser as they finish (Server-Sent Events). Each one is animated as sealed
+  envelopes travelling to the vein and an encrypted average travelling back;
+  with encryption off they become open, readable sheets.
+- **10× Rounds**: a honeycomb of rounds, shaded by the validation loss the
+  hospitals share, above the validation and held-out AUROC curves. Selecting
+  a round shows the bytes sent, the measured CKKS error and the server's
+  blind aggregation time. It also shows the same update seen two ways: the
+  ciphertext decoded as numbers, the server's best guess, next to the
+  weights only the hospital can read. Finished runs on this device are
+  listed for comparison.
+- **20× Hospitals**: each site is a specimen in which every patient is one
+  cell, coloured by outcome, with its disease-stage mix and how much it
+  gained by joining.
+- **40× Patient**: a prognosis report laid out like a lab printout. Results
+  are flagged against reference ranges, with the federated model's outcome
+  probabilities, the Mayo risk score against the 416-patient cohort, and
+  each value's effect on the risk of death. It runs in the browser, and the
+  summary can be copied. Research prototype, not for clinical use.
+- **Label (Evidence)**: the 20-split results as a slide label and forest
+  plot, the comparisons, SHAP drivers, what an unencrypted server could learn,
+  how evaluation mistakes inflate results, and the limitations.
 
-Keyboard: `1`–`5` switch views, `Ctrl/⌘+K` opens a command palette, `←`/`→`
-step through rounds in the console. Light and dark themes.
+Keyboard: `1`–`5` jump between magnifications; `←`/`→` step through rounds.
 
 Run it locally (real CKKS encryption, live training):
 
@@ -136,7 +146,7 @@ uvicorn app.server:app --port 8000      # open http://localhost:8000
 ```
 
 The server trains one encrypted federation at start-up (a few seconds), then
-each run in the console takes about a second: 12 rounds × 4 hospitals, with
+each run from the app takes a few seconds: 12 rounds × 4 hospitals, with
 real encryption. Training is deterministic: the same settings always choose
 the same model.
 
