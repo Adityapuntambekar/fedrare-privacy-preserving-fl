@@ -56,24 +56,41 @@ upload per hospital per round; log scale.*
 
 A web app with three views of the same federation, for a live demo:
 
-- **Federation console**: start encrypted training across the four hospitals
-  and watch each round, including the actual ciphertext bytes the server
-  receives, the per-hospital encryption cost and the validation curve that
-  picks the model.
+- **Federation console**: start (or stop) encrypted training across the four
+  hospitals. Rounds stream to the browser as they finish (Server-Sent Events)
+  and an optional presenter pace plays them back slowly enough to follow.
+  Shows a live network, a privacy ledger of everything that crossed the wire,
+  a clickable round timeline, the same update seen two ways (the ciphertext
+  bytes the server receives vs the weights only the hospital can read), the
+  measured CKKS error against the exact average, the per-hospital cost of
+  encryption, and the validation curve that picks the model. Finished runs
+  can be overlaid: train once with encryption on and once with it off to see
+  the curves coincide.
 - **Hospitals**: what stays at each site (its patients) versus what leaves
   (one encrypted update), and how much each site gained by joining.
 - **Patient prognosis**: enter a patient's labs and get the federated model's
-  outcome probabilities, the Mayo risk score, and which values moved the
-  estimate. Research prototype, not for clinical use.
+  outcome probabilities, the Mayo risk score against the cohort, and which
+  values moved the estimate. A risk curve above each lab slider shows how the
+  estimate changes across that value, option buttons show what choosing them
+  would change, and a pinned baseline lets you compare scenarios. Runs in the
+  browser. Research prototype, not for clinical use.
 - **Evidence**: the evaluation results, SHAP drivers and limitations.
+
+Keyboard: `1`–`5` switch views, `Ctrl/⌘+K` opens a command palette, `←`/`→`
+step through rounds in the console. Light and dark themes.
 
 Run it locally (real CKKS encryption, live training):
 
 ```bash
-pip install fastapi uvicorn
+# after the Setup section below (requirements.txt includes fastapi + uvicorn)
 python server/generate_keys.py          # once
 uvicorn app.server:app --port 8000      # open http://localhost:8000
 ```
+
+The server trains one encrypted federation at start-up (a few seconds), then
+each run in the console takes about a second: 12 rounds × 4 hospitals, with
+real encryption. Training is deterministic: the same settings always choose
+the same model.
 
 `python app/build_demo.py` writes `app/dist/fedrare_demo.html`, a single-file
 copy that replays a real recorded encrypted run and runs the trained model in
@@ -165,7 +182,8 @@ fedrare/
 │   └── charts/*.png
 ├── app/
 │   ├── engine.py              # runs the encrypted federation round by round, predictions
-│   ├── server.py              # FastAPI: /api/federation/run, /api/predict, /api/bundle
+│   ├── server.py              # FastAPI: /api/bundle, /api/predict, /api/status,
+│   │                          #   /api/federation/run, /{id}, /{id}/events (SSE), /{id}/cancel
 │   ├── static/index.html      # the web app (live mode)
 │   ├── build_demo.py          # bakes a recorded run into a standalone page
 │   └── dist/fedrare_demo.html # standalone demo
@@ -193,6 +211,12 @@ pip install -r requirements.txt
 > **Python 3.12**. Very new interpreter versions (3.13/3.14) may not yet have
 > prebuilt wheels for `tenseal` / `ray` on all platforms -- if `pip install`
 > fails on those, switch to 3.12 or 3.11.
+
+> **Windows note:** some files under `results/` have long paths. Clone with
+> `git clone -c core.longpaths=true ...` (or run
+> `git config core.longpaths true` and `git checkout -- .` in an existing
+> clone), and keep the virtual environment in a short path if `venv` fails
+> while installing pip.
 
 ## How to run
 
