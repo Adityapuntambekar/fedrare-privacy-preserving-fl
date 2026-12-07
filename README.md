@@ -131,6 +131,11 @@ python data/partition_stats.py    # prints non-IID class balance per hospital
 python server/generate_keys.py    # generates keys/ckks_context_{secret,public}.bin
 ```
 
+> **Keys are not in the repo.** `keys/` is git-ignored on purpose: the secret
+> CKKS context can decrypt every hospital's update, so it must never be
+> committed or shared publicly. Every clone generates its own fresh keys with
+> the command above before running anything else.
+
 ### (b) Flower simulation quickstart (recommended, verified)
 
 ```bash
