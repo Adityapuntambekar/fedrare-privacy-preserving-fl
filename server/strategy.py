@@ -104,6 +104,7 @@ class HomomorphicFedAvg(Strategy):
         min_available_clients: int = 2,
         min_evaluate_clients: int = 2,
         on_round_metrics=None,
+        on_round_eval_metrics=None,
     ) -> None:
         super().__init__()
         self.use_fhe = use_fhe
@@ -113,6 +114,9 @@ class HomomorphicFedAvg(Strategy):
         self.min_available_clients = min_available_clients
         self.min_evaluate_clients = min_evaluate_clients
         self.on_round_metrics = on_round_metrics
+        # Called with the HELD-OUT test metrics of the aggregated global model
+        # (federated evaluation), so logs report test, not training, accuracy.
+        self.on_round_eval_metrics = on_round_eval_metrics
 
         self.public_context = None
         if self.use_fhe:
@@ -264,6 +268,9 @@ class HomomorphicFedAvg(Strategy):
             vals = [r.metrics.get(key, 0.0) for _, r in results]
             weights = [r.num_examples for _, r in results]
             agg_metrics[key] = float(np.average(vals, weights=weights))
+
+        if self.on_round_eval_metrics is not None:
+            self.on_round_eval_metrics(server_round, {"loss": weighted_loss, **agg_metrics})
 
         return weighted_loss, agg_metrics
 

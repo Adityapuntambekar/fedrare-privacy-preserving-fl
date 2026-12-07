@@ -6,8 +6,9 @@ ever seeing a single plaintext weight** -- every hospital encrypts its update
 with TenSEAL's CKKS homomorphic encryption scheme before sending it, and the
 server sums/averages the ciphertexts directly.
 
-The clinical use case is diagnosis of **Primary Biliary Cirrhosis (PBC)**, a
-rare autoimmune liver disease, using the
+The clinical use case is **prognosis in Primary Biliary Cirrhosis (PBC)**, a
+rare autoimmune liver disease: predicting each patient's outcome (alive,
+liver transplant, or death by the end of follow-up), using the
 [UCI Cirrhosis Patient Survival Prediction dataset](https://archive.ics.uci.edu/dataset/878/cirrhosis+patient+survival+prediction+dataset)
 (dataset id 878). Rare diseases are exactly the scenario federated learning
 is built for: no single hospital sees enough patients to train a good model
@@ -16,6 +17,40 @@ competitive/legal concerns, trust). Federated learning + homomorphic
 encryption lets them train one shared, better model together while each
 hospital's patient records never leave its own server, even in encrypted
 form during aggregation.
+
+## Headline results
+
+Evaluated over 20 repeated train/test splits on held-out patients from all
+four hospitals (`experiments/evaluate.py`):
+
+| Method | AUROC, predicting death | 3-class macro-F1 | Accuracy |
+|---|---|---|---|
+| Each hospital alone | 0.818 ± 0.033 | 0.481 ± 0.030 | 0.712 ± 0.034 |
+| Centralized (all data pooled, privacy-violating) | 0.847 ± 0.031 | 0.506 ± 0.028 | 0.745 ± 0.038 |
+| Federated, plaintext | 0.848 ± 0.034 | 0.510 ± 0.025 | 0.751 ± 0.036 |
+| **FedRare (federated, CKKS-encrypted)** | **0.848 ± 0.034** | **0.510 ± 0.025** | **0.751 ± 0.036** |
+| Mayo PBC risk score (clinical standard) | 0.852 ± 0.031 | -- | -- |
+
+- **Federation helps:** FedRare beats training alone in all 20 splits
+  (+0.029 AUROC, Wilcoxon p < 0.001) and at 3 of 4 hospitals individually
+  (+0.032, +0.025, +0.053; hospital 3, already the strongest alone, is level).
+- **Privacy is free in accuracy:** FedRare equals centralized training
+  (+0.001, p = 0.55) without any hospital sharing data, and equals plaintext
+  FedAvg -- encryption changed predicted probabilities by at most 6e-7 and
+  every predicted class was identical.
+- **Clinically sensible:** FedRare is level with the Mayo risk score
+  (-0.005, p = 0.87) -- a score that was itself derived on this cohort -- and
+  4 of its 5 most influential features (SHAP) are Mayo risk factors.
+- **Affordable encryption:** packing the whole model into one CKKS ciphertext
+  cuts the upload from 1,942 KB to 324 KB per hospital per round (6x) and
+  encryption time from 31 ms to 6 ms.
+
+![Main results](results/figures/fedrare_main_figure.png)
+
+*(a) Pooled held-out AUROC for predicting death, one dot per split (n = 20),
+line = median. (b) Mean AUROC at each hospital's own test patients, alone vs
+FedRare (H1 = early-stage clinic ... H4 = transplant centre). (c) Encrypted
+upload per hospital per round; log scale.*
 
 ## Architecture
 
@@ -100,6 +135,10 @@ fedrare/
 │   ├── run_benchmark.py       # FHE vs plain FedAvg comparison + charts
 │   ├── benchmark_results.csv / training_log_*.csv / bandwidth_report.csv
 │   └── charts/*.png
+├── experiments/
+│   ├── evaluate.py            # baselines x 20 splits, early stopping, Mayo score
+│   ├── report.py              # paired statistics + main figure
+│   └── explain.py             # SHAP feature importance
 ├── run_simulation.py          # ** recommended ** one-command quickstart
 ├── requirements.txt / pyproject.toml
 └── PROGRESS.md
@@ -126,10 +165,16 @@ pip install -r requirements.txt
 ### (a) Data pipeline (run once)
 
 ```bash
-python data/preprocess.py         # fetches UCI data (or synthetic fallback), partitions it
-python data/partition_stats.py    # prints non-IID class balance per hospital
 python server/generate_keys.py    # generates keys/ckks_context_{secret,public}.bin
+python data/preprocess.py         # fetches UCI data, partitions it, encrypted federated scaling
+python data/partition_stats.py    # prints non-IID class balance per hospital
 ```
+
+Preprocessing never pools patient data and never looks at test patients:
+each hospital imputes missing values from its own training patients,
+log-transforms skewed lab values, and the global mean/std used for scaling is
+computed from CKKS-encrypted per-hospital sums (the server only adds
+ciphertexts).
 
 > **Keys are not in the repo.** `keys/` is git-ignored on purpose: the secret
 > CKKS context can decrypt every hospital's update, so it must never be
@@ -177,31 +222,51 @@ python results/run_benchmark.py --rounds 12 --local-epochs 3
 python docker/benchmark_network.py   # reshapes results into a per-hospital bandwidth report
 ```
 
-## Results (actually produced by the runs above, in this sandbox)
+### (e) Full evaluation (the numbers in "Headline results")
 
-12 rounds, 4 hospitals, 3 local epochs/round, non-IID split by disease stage.
+```bash
+python experiments/evaluate.py --repeats 20   # ~3 min on a laptop CPU
+python experiments/report.py                  # statistics + main figure
+python experiments/explain.py                 # SHAP feature importance
+```
+
+For each of 20 train/test splits this trains every method from the same
+initial weights under the same maximum budget (36 passes over local data).
+Each hospital holds back 20% of its training patients for validation, and
+every method keeps the epoch/round with the lowest validation loss (for
+federated methods each hospital computes it locally and shares only the
+scalar). Test patients are never used for any choice. The federated loop in
+`experiments/evaluate.py` runs in-process for speed but uses the same model,
+training function, preprocessing and crypto code as the Flower deployment.
+
+Outputs (`results/evaluation/`): `per_repeat_metrics.csv`, `summary.csv`,
+`comparisons.csv` (paired Wilcoxon tests), `encryption_fidelity.csv`,
+`encryption_overhead.csv`, `early_stopping.csv`, `shap_importance.csv`.
+Ablation without the log transform: `results/evaluation_ablations/raw_scale_labs/`
+(FedRare 0.836 vs alone 0.815 vs Mayo 0.852 -- same ordering).
+
+![SHAP feature importance](results/figures/fedrare_shap_importance.png)
+
+## Flower benchmark: encrypted vs plaintext FedAvg
+
+12 rounds, 4 hospitals, 3 local epochs/round (`results/run_benchmark.py`,
+real Flower simulation):
 
 | Metric | HomomorphicFedAvg (CKKS) | Plain FedAvg | Overhead |
 |---|---|---|---|
-| Final accuracy (round 12) | 0.892 | 0.916 | ~equal (run-to-run noise, not systematic) |
-| Avg server aggregation time / round | 35.6 ms | 1.0 ms | **~35x** |
-| Avg steady-state wall time / round (rounds 2+) | 0.94 s | 0.08 s | **~11x** (+1006%) |
-| Avg payload size / round / hospital | 7,767 KB | 52 KB | **~149x** |
+| Held-out test accuracy, round 12 (one split) | 0.729 | 0.718 | -- |
+| Avg server aggregation time / round | 6.8 ms | 0.9 ms | 7.7x |
+| Avg steady-state wall time / round | 0.22 s | 0.09 s | 2.4x |
+| Payload / round, all 4 hospitals | 1,295 KB | 52 KB | 24.9x |
 
-*(source: `results/benchmark_results.csv`, produced by `results/run_benchmark.py`;
-charts in `results/charts/`)*
+Before the ciphertext-packing change the payload overhead was 149x and the
+aggregation overhead 35x.
 
-![Accuracy over rounds](results/charts/accuracy_over_rounds.png)
-![Per-round wall time](results/charts/per_round_time.png)
-![Payload size](results/charts/payload_size.png)
-
-**Takeaway:** CKKS homomorphic encryption does not meaningfully hurt model
-quality (both modes converge to ~89-92% accuracy on this small dataset, well
-within normal run-to-run training variance), at the cost of a real but
-manageable computational and bandwidth overhead. For a 3,331-parameter MLP
-this overhead is a small absolute cost (about 1 extra second per round);
-it would need to be re-measured for larger models, since the KB-per-parameter
-and ms-per-layer overheads scale differently than plaintext.
+> **Correction to earlier versions of this README:** they reported ~0.89-0.92
+> "accuracy". That number was the hospitals' accuracy on their own *training*
+> patients. The training logs now record both `train_accuracy` and
+> `test_accuracy` (the aggregated global model on held-out patients), and
+> only held-out numbers are reported as results.
 
 ### Non-IID partition (why federation matters here)
 
@@ -260,6 +325,17 @@ each hospital's model generalize better than it could alone.
   completion** in this build sandbox, because the sandbox kernel lacks
   iptables/nftables support Docker needs for container networking. Full
   details and exact reproduction commands are in `docker/DOCKER_STATUS.md`.
+- **The four hospitals are simulated** by splitting one cohort (the Mayo
+  Clinic PBC trial and follow-up registry) by disease stage. Real multi-site
+  data would add differences in lab equipment, coding and populations that
+  this split does not capture.
+- **The Mayo risk score was developed on this same cohort** (Dickson et al.,
+  1989), so its performance here is optimistic; it is a strong reference, not
+  a fair external competitor.
+- **Status is a 3-class outcome at end of follow-up**, not a time-to-event
+  model; follow-up length varies by patient. The transplant class (CL, 6% of
+  patients) is rarely predicted, which keeps macro-F1 low for every method.
+  Death prediction (AUROC) is the primary endpoint for that reason.
 - Model and dataset are intentionally tiny (418 patients, ~3,300-parameter
   MLP) so the whole pipeline runs in minutes on a laptop CPU -- this is a
   learning/portfolio project, not a production clinical system.
@@ -271,5 +347,7 @@ each hospital's model generalize better than it could alone.
 - Flower community "FedHomo" example (referenced for overall pattern, not copied): https://flower.ai/apps/alecatalfamo/fedhomo
 - TenSEAL (CKKS homomorphic encryption library): https://github.com/OpenMined/TenSEAL
 - CKKS scheme paper (Cheon, Kim, Kim, Song, 2017): https://eprint.iacr.org/2016/421.pdf
+- Mayo PBC risk score: Dickson ER, Grambsch PM, Fleming TR, Fisher LD, Langworthy A. Prognosis in primary biliary cirrhosis: model for decision making. Hepatology. 1989;10(1):1-7.
+- SHAP: Lundberg SM, Lee SI. A unified approach to interpreting model predictions. NeurIPS 2017.
 - UCI Cirrhosis Patient Survival Prediction dataset (id 878): https://archive.ics.uci.edu/dataset/878/cirrhosis+patient+survival+prediction+dataset
 - Kaggle mirrors: "cirrhosis-prediction-dataset" (fedesoriano) and "Cirrhosis Patient" (timothyadeyemi)

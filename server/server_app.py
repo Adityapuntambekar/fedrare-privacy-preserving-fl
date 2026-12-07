@@ -42,8 +42,14 @@ def build_strategy(use_fhe: bool, min_clients: int, log_rows: List[Dict],
         row = {
             "round": server_round,
             "mode": "fhe" if use_fhe else "plain_fedavg",
-            "accuracy": metrics.get("avg_accuracy", None),
-            "loss": metrics.get("avg_loss", None),
+            # Accuracy of each hospital's locally-updated model on its OWN
+            # TRAINING data (optimistic -- kept only as a training signal).
+            "train_accuracy": metrics.get("avg_accuracy", None),
+            "train_loss": metrics.get("avg_loss", None),
+            # Filled in by on_round_eval_metrics below: the aggregated global
+            # model evaluated on every hospital's HELD-OUT test patients.
+            "test_accuracy": None,
+            "test_loss": None,
             "encryption_time_ms": metrics.get("avg_encryption_time_ms", 0.0),
             "aggregation_time_ms": metrics.get("aggregation_time_ms", 0.0),
             "decryption_time_ms": metrics.get("avg_decryption_time_ms", 0.0),
@@ -54,7 +60,16 @@ def build_strategy(use_fhe: bool, min_clients: int, log_rows: List[Dict],
         log_rows.append(row)
         round_start_times["t0"] = time.perf_counter()
         print(f"[server_app] round {server_round} ({row['mode']}): "
-              f"acc={row['accuracy']}, agg_time_ms={row['aggregation_time_ms']:.2f}")
+              f"train_acc={row['train_accuracy']:.3f}, "
+              f"agg_time_ms={row['aggregation_time_ms']:.2f}")
+
+    def on_round_eval_metrics(server_round: int, metrics: Dict) -> None:
+        for row in log_rows:
+            if row["round"] == server_round:
+                row["test_accuracy"] = metrics.get("accuracy")
+                row["test_loss"] = metrics.get("loss")
+                print(f"[server_app] round {server_round}: held-out test_acc="
+                      f"{row['test_accuracy']:.3f}")
 
     strategy = HomomorphicFedAvg(
         public_context_path=cu.CONTEXT_PUBLIC_PATH,
@@ -64,6 +79,7 @@ def build_strategy(use_fhe: bool, min_clients: int, log_rows: List[Dict],
         min_available_clients=min_clients,
         min_evaluate_clients=min_clients,
         on_round_metrics=on_round_metrics,
+        on_round_eval_metrics=on_round_eval_metrics,
     )
     return strategy
 
@@ -71,7 +87,8 @@ def build_strategy(use_fhe: bool, min_clients: int, log_rows: List[Dict],
 def write_training_log(log_rows: List[Dict], path: str) -> None:
     os.makedirs(os.path.dirname(path), exist_ok=True)
     fieldnames = [
-        "round", "mode", "accuracy", "loss", "encryption_time_ms",
+        "round", "mode", "test_accuracy", "test_loss", "train_accuracy",
+        "train_loss", "encryption_time_ms",
         "aggregation_time_ms", "decryption_time_ms", "bytes_sent_encrypted",
         "bytes_sent_plaintext_equiv", "wall_time_s",
     ]
