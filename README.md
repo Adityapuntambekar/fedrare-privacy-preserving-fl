@@ -155,6 +155,15 @@ copy that replays a real recorded encrypted run and runs the trained model in
 the browser (no server needed). Its predictions match the Python server to
 within 1e-7.
 
+### Try it online
+
+- **Demo, no install:**
+  https://adityapuntambekar.github.io/fedrare-privacy-preserving-fl/
+  It replays the recorded encrypted run, and the patient report and evidence
+  are fully interactive. The site is published from `app/dist/fedrare_demo.html`
+  by `.github/workflows/pages.yml` whenever that file changes on `master`.
+- **Live app, with real training:** run it locally as above.
+
 ## Architecture
 
 ```

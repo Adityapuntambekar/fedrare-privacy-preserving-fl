@@ -1,0 +1,39 @@
+# Publishes the standalone demo (app/dist/fedrare_demo.html) to GitHub Pages.
+# It replays a real recorded encrypted run and runs the trained model in the
+# browser; live training needs the server (see deploy/huggingface).
+name: Publish demo to GitHub Pages
+
+on:
+  push:
+    branches: [master]
+    paths: ["app/dist/fedrare_demo.html", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the site
+        run: |
+          mkdir _site
+          cp app/dist/fedrare_demo.html _site/index.html
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
