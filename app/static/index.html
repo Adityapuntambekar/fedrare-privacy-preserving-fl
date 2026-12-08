@@ -241,7 +241,7 @@ footer{padding:28px clamp(16px,4vw,48px) 48px;text-align:center;font-size:13px;c
     <a href="#round"><b>10×</b><span>Rounds</span></a>
     <a href="#hospitals"><b>20×</b><span>Hospitals</span></a>
     <a href="#patient"><b>40×</b><span>Patient</span></a>
-    <a href="#evidence"><b>Label</b><span>Evidence</span></a>
+    <a href="#evidence"><span>Evidence</span></a>
   </nav>
 </header>
 
@@ -334,9 +334,9 @@ footer{padding:28px clamp(16px,4vw,48px) 48px;text-align:center;font-size:13px;c
         <div class="big" id="big" aria-live="polite"></div>
         <div><div class="outcome" id="outcome" aria-hidden="true"></div><div class="cohort"><svg id="cohort" viewBox="0 0 600 74" aria-hidden="true"></svg><p id="cohortP"></p></div></div>
       </div>
-      <div class="row head"><span>Analyte</span><span style="text-align:right">Result</span><span style="text-align:center">Flag</span><span class="rh">Reference range and result</span><span style="text-align:right">Risk effect</span></div>
+      <div class="row head"><span>Analyte</span><span style="text-align:right">Result</span><span style="text-align:center">Flag</span><span class="rh">Reference range and result</span><span style="text-align:right">Risk vs. average PBC patient</span></div>
       <div id="rows"></div>
-      <div class="sheet-foot"><span>Risk effect: change in the probability of death, in percentage points, if this value were the population average. Shaded bands are typical adult ranges, for orientation.</span><span>Research prototype. Not for clinical decisions.</span></div>
+      <div class="sheet-foot"><span>Flags and shaded bands compare a value with healthy adult ranges. The last column compares it with the average patient with PBC in the cohort: how many percentage points this value moves the probability of death up (+) or down (−). A value can be flagged high and still lower risk, if it is better than the typical patient's.</span><span>Research prototype. Not for clinical decisions.</span></div>
     </div>
   </div>
 </section>
@@ -538,6 +538,13 @@ function drawRoundFig() {
   let s = si >= 0 ? `<rect x="${X(si) - CW / 2}" y="${top}" width="${CW}" height="${ch}" fill="rgba(75,58,140,.08)" rx="6"/>` : "";
   for (let i = 0; i < n; i++) s += `<line x1="${X(i)}" x2="${X(i)}" y1="${cellXY(i)[1] + HR * .86}" y2="${top + ch}" stroke="#E8D9E1" stroke-dasharray="2 4"/>`;
   s += `<line x1="0" x2="${W}" y1="${top + ch}" y2="${top + ch}" stroke="#24192F" stroke-width="1"/>`;
+  if (log.length) {  /* axis values: validation loss on the left, held-out AUROC on the right */
+    const lc = enc ? "#4B3A8C" : "#A3302B";
+    for (const v of vmax > vmin ? [vmin, (vmin + vmax) / 2, vmax] : [vmin])
+      s += `<line x1="${X(0)}" x2="${X(n - 1)}" y1="${Yv(v).toFixed(1)}" y2="${Yv(v).toFixed(1)}" stroke="#E8D9E1" stroke-width=".8"/><text x="${X(0) - 6}" y="${(Yv(v) + 4).toFixed(1)}" text-anchor="end" font-size="11" fill="${lc}">${v.toFixed(2)}</text>`;
+    for (const a of [0.7, 0.8, 0.9])
+      s += `<text x="${X(n - 1) + 6}" y="${(Ya(a) + 4).toFixed(1)}" font-size="11" fill="#C0577A">${a.toFixed(2)}</text>`;
+  }
   if (log.length) {
     const pv = vls.map((v, i) => `${X(i)},${Yv(v).toFixed(1)}`).join(" "), pa = log.map((r, i) => `${X(i)},${Ya(r.test_auroc).toFixed(1)}`).join(" "), k = log.length - 1;
     s += `<polyline points="${pv}" fill="none" stroke="${enc ? "#4B3A8C" : "#A3302B"}" stroke-width="2.4" stroke-linejoin="round"/><polyline points="${pa}" fill="none" stroke="#C0577A" stroke-width="2" stroke-dasharray="5 4" stroke-linejoin="round"/>`;
