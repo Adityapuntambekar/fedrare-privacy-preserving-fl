@@ -1,6 +1,6 @@
 # Publishes the standalone demo (app/dist/fedrare_demo.html) to GitHub Pages.
 # It replays a real recorded encrypted run and runs the trained model in the
-# browser; live training needs the server (see deploy/huggingface).
+# browser; live training needs the server (uvicorn app.server:app, see README).
 name: Publish demo to GitHub Pages
 
 on:
