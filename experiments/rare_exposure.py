@@ -126,6 +126,8 @@ def exposure(scores, when, target, reps=None):
     if reps is not None:
         d = d[d.repeat.isin(reps)]
     g = d.groupby(["pid", "member"]).score.agg(["mean", "count"]).unstack("member")
+    g = g.reindex(columns=pd.MultiIndex.from_product([["mean", "count"], [0, 1]]))
+    g[("count", 0)] = g[("count", 0)].fillna(0); g[("count", 1)] = g[("count", 1)].fillna(0)
     g = g[(g[("count", 1)] >= MIN_EACH) & (g[("count", 0)] >= MIN_EACH)]
     return (g[("mean", 1)] - g[("mean", 0)]).rename("exposure")
 
@@ -196,6 +198,8 @@ def main():
                                         exposure(scores, when, target, range(10, 20))], axis=1, join="inner").T.values).correlation
             for measure in ["unusual_within", "unusual_cohort"]:
                 j = pd.concat([u[measure], e], axis=1, join="inner").dropna()
+                if len(j) < 20:  # too few repeats for per-patient estimates (smoke tests)
+                    continue
                 s1, p1, s2, p2 = perm_test(j[measure].to_numpy(), j["exposure"].to_numpy(), rng)
                 primary = when == "early_stopped_round" and target == "hospital_update_plaintext" and measure == "unusual_within"
                 summ.append({"when": when, "target": target, "unusualness": measure, "primary": primary,
@@ -209,6 +213,8 @@ def main():
     print(f"[rare_exposure] check: pooled membership AUC at early stop {np.mean(check):.3f} "
           f"(attacks.py reports 0.556)")
     print(s.round(4).to_string(index=False))
+    if s.empty:
+        return
     prim = s[s.primary].iloc[0]
     print(f"[rare_exposure] PRIMARY: S1 = {prim.spearman_S1:.3f} (p = {prim.p_S1:.4f}), "
           f"S2 = {prim.top_minus_bottom_fifth_S2:.4f} (p = {prim.p_S2:.4f}) -> "
