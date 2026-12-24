@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 610" font-family="Helvetica, Arial, sans-serif" font-size="13" fill="#1a1a1a">
+  <title>FedRare threat model: who sees what, and how much noise protects a patient from each observer</title>
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#444"/></marker>
+  </defs>
+  <rect width="960" height="610" fill="#ffffff"/>
+
+  <!-- hospitals -->
+  <g stroke="#444" stroke-width="1.2" fill="#eef3f8">
+    <rect x="20" y="20" width="205" height="84" rx="4"/>
+    <rect x="258" y="20" width="205" height="84" rx="4"/>
+    <rect x="496" y="20" width="205" height="84" rx="4"/>
+    <rect x="735" y="20" width="205" height="84" rx="4" fill="#fbe9e1" stroke="#b5431b" stroke-width="2"/>
+  </g>
+  <g text-anchor="middle">
+    <text x="122" y="44" font-weight="bold">Hospital 1</text>
+    <text x="360" y="44" font-weight="bold">Hospital 2</text>
+    <text x="598" y="44" font-weight="bold">Hospital 3</text>
+    <text x="837" y="44" font-weight="bold" fill="#b5431b">Hospital 4, curious</text>
+    <g font-size="12">
+      <text x="122" y="66">clips each patient's gradient,</text><text x="122" y="84">adds its noise share, encrypts</text>
+      <text x="360" y="66">clips each patient's gradient,</text><text x="360" y="84">adds its noise share, encrypts</text>
+      <text x="598" y="66">clips each patient's gradient,</text><text x="598" y="84">adds its noise share, encrypts</text>
+      <text x="837" y="66">does the same, but also attacks</text><text x="837" y="84">the models it decrypts</text>
+    </g>
+  </g>
+
+  <!-- exchange -->
+  <g stroke="#444" stroke-width="1.3" fill="none" marker-start="url(#a)" marker-end="url(#a)">
+    <path d="M122 106L345 190"/><path d="M360 106L430 190"/><path d="M598 106L530 190"/><path d="M837 106L615 190"/>
+  </g>
+  <rect x="320" y="192" width="320" height="62" rx="4" fill="#f2f2f2" stroke="#444" stroke-width="1.2"/>
+  <text x="480" y="217" text-anchor="middle" font-weight="bold">Server</text>
+  <text x="480" y="238" text-anchor="middle" font-size="12">adds ciphertexts, holds no key share</text>
+  <g font-size="12">
+    <text x="20" y="212" font-weight="bold">Up, every round</text>
+    <text x="20" y="230">one ciphertext: the hospital's noisy sum</text>
+    <text x="940" y="212" text-anchor="end" font-weight="bold">Down, every round</text>
+    <text x="940" y="230" text-anchor="end">the encrypted total, which the</text>
+    <text x="940" y="248" text-anchor="end">hospitals open only together</text>
+  </g>
+
+  <!-- observers -->
+  <g font-weight="bold">
+    <text x="20" y="300">Observer</text><text x="250" y="300">What it holds</text>
+    <text x="575" y="300">Stopped by encryption?</text><text x="760" y="300">Noise it cannot remove</text>
+  </g>
+  <rect x="12" y="400" width="936" height="46" fill="#fbe9e1"/>
+  <g stroke="#bbb"><path d="M12 312H948M12 356H948M12 400H948M12 446H948M12 490H948M12 534H948"/></g>
+  <g>
+    <text x="20" y="339">Server</text><text x="250" y="339">ciphertexts, hospital sizes</text>
+    <text x="575" y="339" font-weight="bold">Yes</text><text x="760" y="339">sees no values at all</text>
+
+    <text x="20" y="383">Server with one hospital</text><text x="250" y="383">no more than that hospital (the key is split)</text>
+    <text x="575" y="383">Yes, single updates</text><text x="760" y="383">zC √((K−1)/K) = 0.87 zC</text>
+
+    <text x="20" y="428" font-weight="bold">One hospital (main case)</text><text x="250" y="428">every round's global model, its own noise</text>
+    <text x="575" y="428">No</text><text x="760" y="428">zC √((K−1)/K) = 0.87 zC</text>
+
+    <text x="20" y="473">Three hospitals together</text><text x="250" y="473">the same, plus each other's noise</text>
+    <text x="575" y="473">No</text><text x="760" y="473">zC / √K = 0.50 zC</text>
+
+    <text x="20" y="517">Outsider</text><text x="250" y="517">a released global model</text>
+    <text x="575" y="517">No</text><text x="760" y="517">zC</text>
+  </g>
+  <g font-size="12" fill="#444">
+    <text x="20" y="560">K = 4 hospitals, C = clipping norm, z = noise multiplier. Each hospital adds noise zC/√K, so the total carries zC. ε is reported for the main case.</text>
+    <text x="20" y="580">Out of scope: hospitals that send false updates, a server that tampers with results, and hospitals that go offline.</text>
+  </g>
+</svg>

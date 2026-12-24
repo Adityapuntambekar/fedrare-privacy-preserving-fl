@@ -1,0 +1,12 @@
+# Extra packages for audit/, locks/ and tests/ (on top of requirements.txt).
+pytest
+
+# The three locks (locks/). Wheels exist for 64-bit Linux only; on Windows use WSL.
+openfhe==1.6.2.0.24.4 ; platform_system == "Linux"
+
+# Only for `python -m audit.baselines --tabpfn`. Install it in a SEPARATE
+# virtual environment: it may pull versions of torch/scikit-learn that differ
+# from the ones pinned for FedRare.
+#   pip install tabpfn==10.5.0
+# audit/baselines.py asks for the v2 weights (Apache 2.0 with an attribution
+# requirement). TabPFN 2.5 and later are non-commercial and need a login.

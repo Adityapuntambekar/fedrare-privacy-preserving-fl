@@ -32,12 +32,14 @@ four hospitals (`experiments/evaluate.py`):
 | Mayo PBC risk score (clinical standard) | 0.852 ± 0.031 | -- | -- |
 
 - **Federation helps:** FedRare beats training alone in all 20 splits
-  (+0.029 AUROC, Wilcoxon p < 0.001) and at 3 of 4 hospitals individually
-  (+0.032, +0.025, +0.053; hospital 3, already the strongest alone, is level).
+  (+0.029 AUROC, p < 0.001 after correcting for splits that share patients).
+  The gains at single hospitals (+0.032, +0.025, -0.006, +0.053) are not
+  significant on their own once corrected (`python -m audit.retest`).
 - **Privacy is free in accuracy:** FedRare equals centralized training
   (+0.001, p = 0.55) without any hospital sharing data, and equals plaintext
   FedAvg -- encryption changed predicted probabilities by at most 6e-7 and
-  every predicted class was identical.
+  every predicted class was identical. (p-values in this list other than the
+  first are uncorrected; the corrected ones do not change the conclusion.)
 - **Clinically sensible:** FedRare is level with the Mayo risk score
   (-0.005, p = 0.87) -- a score that was itself derived on this cohort -- and
   4 of its 5 most influential features (SHAP) are Mayo risk factors.
@@ -69,7 +71,9 @@ no secret key, so for it every one of these attacks is reduced to guessing.
 Takeaways: individual updates leak more than the average, which is exactly
 what encryption hides from the server; early stopping also limits leakage;
 the averaged model still carries a small residual risk among participating
-hospitals, which differential privacy (not implemented) would address. The
+hospitals. [The three locks](locks/README.md) address it with a split key and
+noise that is added inside the encryption; the audit that measures the effect is
+planned in [docs/aime/PLAN.md](docs/aime/PLAN.md). The
 gradient attack does not apply directly to FedRare's multi-epoch updates; it
 shows why update contents are sensitive at all.
 
@@ -254,6 +258,9 @@ fedrare/
 │   ├── static/index.html      # the web app (live mode)
 │   ├── build_demo.py          # bakes a recorded run into a standalone page
 │   └── dist/fedrare_demo.html # standalone demo
+├── locks/                 # split key, noise inside the encryption, hidden score
+├── audit/                 # who is exposed, and what protection costs (AIME 2027)
+├── tests/                 # python -m pytest tests -q
 ├── experiments/
 │   ├── evaluate.py            # baselines x 20 splits, early stopping, Mayo score
 │   ├── report.py              # paired statistics + main figure
