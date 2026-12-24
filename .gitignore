@@ -14,3 +14,11 @@ __pycache__/
 # every hospital's encrypted update, so committing it breaks the threat model.
 # Generate fresh keys locally with: python server/generate_keys.py
 keys/
+
+# Final models written by the network version of locks/
+results/locks/
+
+# Audit: large score files, and rehearsals on invented patients
+results/audit/scores/
+results/audit/*synthetic*
+results/audit/rehearsal_tests.csv

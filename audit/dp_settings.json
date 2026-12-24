@@ -1,0 +1,451 @@
+{
+  "steps": 100,
+  "lr": 0.3,
+  "C": 0.5,
+  "without_encryption": {
+    "steps": 100,
+    "lr": 0.3,
+    "C": 0.5
+  },
+  "chosen_on": "invented patients (audit/practice.py): synthetic-1, synthetic-2, synthetic-3",
+  "eps_when_tuning": 3.0,
+  "rule": "highest macro one-vs-rest AUROC, separately for each arm",
+  "grid": {
+    "dp": [
+      {
+        "steps": 20,
+        "lr": 0.3,
+        "C": 0.5,
+        "macro_auroc": 0.6385
+      },
+      {
+        "steps": 20,
+        "lr": 0.3,
+        "C": 1.0,
+        "macro_auroc": 0.7142
+      },
+      {
+        "steps": 20,
+        "lr": 0.3,
+        "C": 2.0,
+        "macro_auroc": 0.7182
+      },
+      {
+        "steps": 20,
+        "lr": 1.0,
+        "C": 0.5,
+        "macro_auroc": 0.7459
+      },
+      {
+        "steps": 20,
+        "lr": 1.0,
+        "C": 1.0,
+        "macro_auroc": 0.7366
+      },
+      {
+        "steps": 20,
+        "lr": 1.0,
+        "C": 2.0,
+        "macro_auroc": 0.7357
+      },
+      {
+        "steps": 20,
+        "lr": 3.0,
+        "C": 0.5,
+        "macro_auroc": 0.7309
+      },
+      {
+        "steps": 20,
+        "lr": 3.0,
+        "C": 1.0,
+        "macro_auroc": 0.7316
+      },
+      {
+        "steps": 20,
+        "lr": 3.0,
+        "C": 2.0,
+        "macro_auroc": 0.6908
+      },
+      {
+        "steps": 50,
+        "lr": 0.3,
+        "C": 0.5,
+        "macro_auroc": 0.7357
+      },
+      {
+        "steps": 50,
+        "lr": 0.3,
+        "C": 1.0,
+        "macro_auroc": 0.7434
+      },
+      {
+        "steps": 50,
+        "lr": 0.3,
+        "C": 2.0,
+        "macro_auroc": 0.7346
+      },
+      {
+        "steps": 50,
+        "lr": 1.0,
+        "C": 0.5,
+        "macro_auroc": 0.7335
+      },
+      {
+        "steps": 50,
+        "lr": 1.0,
+        "C": 1.0,
+        "macro_auroc": 0.7304
+      },
+      {
+        "steps": 50,
+        "lr": 1.0,
+        "C": 2.0,
+        "macro_auroc": 0.6925
+      },
+      {
+        "steps": 50,
+        "lr": 3.0,
+        "C": 0.5,
+        "macro_auroc": 0.7165
+      },
+      {
+        "steps": 50,
+        "lr": 3.0,
+        "C": 1.0,
+        "macro_auroc": 0.6702
+      },
+      {
+        "steps": 50,
+        "lr": 3.0,
+        "C": 2.0,
+        "macro_auroc": 0.6278
+      },
+      {
+        "steps": 100,
+        "lr": 0.3,
+        "C": 0.5,
+        "macro_auroc": 0.7481
+      },
+      {
+        "steps": 100,
+        "lr": 0.3,
+        "C": 1.0,
+        "macro_auroc": 0.7312
+      },
+      {
+        "steps": 100,
+        "lr": 0.3,
+        "C": 2.0,
+        "macro_auroc": 0.7238
+      },
+      {
+        "steps": 100,
+        "lr": 1.0,
+        "C": 0.5,
+        "macro_auroc": 0.7265
+      },
+      {
+        "steps": 100,
+        "lr": 1.0,
+        "C": 1.0,
+        "macro_auroc": 0.6974
+      },
+      {
+        "steps": 100,
+        "lr": 1.0,
+        "C": 2.0,
+        "macro_auroc": 0.6439
+      },
+      {
+        "steps": 100,
+        "lr": 3.0,
+        "C": 0.5,
+        "macro_auroc": 0.6711
+      },
+      {
+        "steps": 100,
+        "lr": 3.0,
+        "C": 1.0,
+        "macro_auroc": 0.6208
+      },
+      {
+        "steps": 100,
+        "lr": 3.0,
+        "C": 2.0,
+        "macro_auroc": 0.5832
+      },
+      {
+        "steps": 200,
+        "lr": 0.3,
+        "C": 0.5,
+        "macro_auroc": 0.7324
+      },
+      {
+        "steps": 200,
+        "lr": 0.3,
+        "C": 1.0,
+        "macro_auroc": 0.7293
+      },
+      {
+        "steps": 200,
+        "lr": 0.3,
+        "C": 2.0,
+        "macro_auroc": 0.6793
+      },
+      {
+        "steps": 200,
+        "lr": 1.0,
+        "C": 0.5,
+        "macro_auroc": 0.7015
+      },
+      {
+        "steps": 200,
+        "lr": 1.0,
+        "C": 1.0,
+        "macro_auroc": 0.6445
+      },
+      {
+        "steps": 200,
+        "lr": 1.0,
+        "C": 2.0,
+        "macro_auroc": 0.5994
+      },
+      {
+        "steps": 200,
+        "lr": 3.0,
+        "C": 0.5,
+        "macro_auroc": 0.6196
+      },
+      {
+        "steps": 200,
+        "lr": 3.0,
+        "C": 1.0,
+        "macro_auroc": 0.5826
+      },
+      {
+        "steps": 200,
+        "lr": 3.0,
+        "C": 2.0,
+        "macro_auroc": 0.5684
+      }
+    ],
+    "dp_open": [
+      {
+        "steps": 20,
+        "lr": 0.3,
+        "C": 0.5,
+        "macro_auroc": 0.6354
+      },
+      {
+        "steps": 20,
+        "lr": 0.3,
+        "C": 1.0,
+        "macro_auroc": 0.7093
+      },
+      {
+        "steps": 20,
+        "lr": 0.3,
+        "C": 2.0,
+        "macro_auroc": 0.712
+      },
+      {
+        "steps": 20,
+        "lr": 1.0,
+        "C": 0.5,
+        "macro_auroc": 0.739
+      },
+      {
+        "steps": 20,
+        "lr": 1.0,
+        "C": 1.0,
+        "macro_auroc": 0.7277
+      },
+      {
+        "steps": 20,
+        "lr": 1.0,
+        "C": 2.0,
+        "macro_auroc": 0.7087
+      },
+      {
+        "steps": 20,
+        "lr": 3.0,
+        "C": 0.5,
+        "macro_auroc": 0.7198
+      },
+      {
+        "steps": 20,
+        "lr": 3.0,
+        "C": 1.0,
+        "macro_auroc": 0.688
+      },
+      {
+        "steps": 20,
+        "lr": 3.0,
+        "C": 2.0,
+        "macro_auroc": 0.6345
+      },
+      {
+        "steps": 50,
+        "lr": 0.3,
+        "C": 0.5,
+        "macro_auroc": 0.7321
+      },
+      {
+        "steps": 50,
+        "lr": 0.3,
+        "C": 1.0,
+        "macro_auroc": 0.7354
+      },
+      {
+        "steps": 50,
+        "lr": 0.3,
+        "C": 2.0,
+        "macro_auroc": 0.7109
+      },
+      {
+        "steps": 50,
+        "lr": 1.0,
+        "C": 0.5,
+        "macro_auroc": 0.7234
+      },
+      {
+        "steps": 50,
+        "lr": 1.0,
+        "C": 1.0,
+        "macro_auroc": 0.6882
+      },
+      {
+        "steps": 50,
+        "lr": 1.0,
+        "C": 2.0,
+        "macro_auroc": 0.6307
+      },
+      {
+        "steps": 50,
+        "lr": 3.0,
+        "C": 0.5,
+        "macro_auroc": 0.6597
+      },
+      {
+        "steps": 50,
+        "lr": 3.0,
+        "C": 1.0,
+        "macro_auroc": 0.6085
+      },
+      {
+        "steps": 50,
+        "lr": 3.0,
+        "C": 2.0,
+        "macro_auroc": 0.5851
+      },
+      {
+        "steps": 100,
+        "lr": 0.3,
+        "C": 0.5,
+        "macro_auroc": 0.7425
+      },
+      {
+        "steps": 100,
+        "lr": 0.3,
+        "C": 1.0,
+        "macro_auroc": 0.7138
+      },
+      {
+        "steps": 100,
+        "lr": 0.3,
+        "C": 2.0,
+        "macro_auroc": 0.6665
+      },
+      {
+        "steps": 100,
+        "lr": 1.0,
+        "C": 0.5,
+        "macro_auroc": 0.6917
+      },
+      {
+        "steps": 100,
+        "lr": 1.0,
+        "C": 1.0,
+        "macro_auroc": 0.6316
+      },
+      {
+        "steps": 100,
+        "lr": 1.0,
+        "C": 2.0,
+        "macro_auroc": 0.5936
+      },
+      {
+        "steps": 100,
+        "lr": 3.0,
+        "C": 0.5,
+        "macro_auroc": 0.611
+      },
+      {
+        "steps": 100,
+        "lr": 3.0,
+        "C": 1.0,
+        "macro_auroc": 0.5802
+      },
+      {
+        "steps": 100,
+        "lr": 3.0,
+        "C": 2.0,
+        "macro_auroc": 0.5719
+      },
+      {
+        "steps": 200,
+        "lr": 0.3,
+        "C": 0.5,
+        "macro_auroc": 0.7232
+      },
+      {
+        "steps": 200,
+        "lr": 0.3,
+        "C": 1.0,
+        "macro_auroc": 0.6742
+      },
+      {
+        "steps": 200,
+        "lr": 0.3,
+        "C": 2.0,
+        "macro_auroc": 0.6142
+      },
+      {
+        "steps": 200,
+        "lr": 1.0,
+        "C": 0.5,
+        "macro_auroc": 0.6311
+      },
+      {
+        "steps": 200,
+        "lr": 1.0,
+        "C": 1.0,
+        "macro_auroc": 0.5908
+      },
+      {
+        "steps": 200,
+        "lr": 1.0,
+        "C": 2.0,
+        "macro_auroc": 0.5649
+      },
+      {
+        "steps": 200,
+        "lr": 3.0,
+        "C": 0.5,
+        "macro_auroc": 0.574
+      },
+      {
+        "steps": 200,
+        "lr": 3.0,
+        "C": 1.0,
+        "macro_auroc": 0.5605
+      },
+      {
+        "steps": 200,
+        "lr": 3.0,
+        "C": 2.0,
+        "macro_auroc": 0.5578
+      }
+    ]
+  }
+}
