@@ -53,6 +53,28 @@ number of tests and the Holm correction are unchanged.
   before any noise was added. So T3 cannot show that the noise alone protects.
   Only the noise gives a guarantee, whatever its share of the measured drop.
 
+## Amendment 2, 25 December 2026
+
+Also made **before any final run**. It adds two results beside the main tests and
+changes none of them.
+
+- **Federated logistic regression is shown next to the network**
+  (`audit/second_model.py`). The pilot on the real patients prompted this.
+  Without noise, logistic regression predicted transplant slightly better there
+  (AUROC 0.757 against 0.723) but exposed those patients more (0.828 against
+  0.716, uncorrected). Readers will ask why we use a network.
+- **The main tests are about the network, whatever this shows.** If logistic
+  regression turns out better or safer, the paper says so.
+- **The comparison to quote for ordinary training** is logistic regression after
+  12 rounds against the network after 2, as it would be deployed. After 2 rounds
+  logistic regression is hardly trained (transplant AUROC 0.51 on invented
+  patients, 0.67 after 12). Both rows are shown.
+- **T5 gets a check.** T5 treats patients as independent, but they share the same
+  40 random cohorts at each level, so its p-value is somewhat too small. Beside it
+  we report every cohort's average, and an interval for the same difference that
+  resamples both patients and cohorts (`audit/rarity.py`). **If that interval
+  includes zero, the paper says that T5 rests on treating patients as independent.**
+
 ## Main tests
 
 Coded in `audit/primary.py`. One-sided, Holm correction across the five, a claim
@@ -92,6 +114,9 @@ Reported beside them, not part of the decision:
   federated model", not "gains from contributing"
 - small against large hospitals, a trend so far (`audit/retest.py`)
 - all four real hospitals: exposure with and without noise
+- **federated logistic regression next to the network**: accuracy and exposure per
+  outcome, with intervals (`audit/second_model.py`)
+- **T5 per random cohort**, with an interval that resamples patients and cohorts
 - TabPFN, the Mayo score, a larger bias correction, the raw uncorrected numbers
 
 ## Rules fixed in advance
@@ -102,7 +127,9 @@ Reported beside them, not part of the decision:
 2. **Settings** for noisy training were chosen on invented patients
    (`audit/practice.py`), separately with and without encryption. Both came out
    the same: 100 steps, learning rate 0.3, clipping 0.5
-   (`audit/dp_settings.json`).
+   (`audit/dp_settings.json`). Logistic regression has its own, chosen by the same
+   rule: 200 steps, learning rate 0.3, clipping 2.0
+   (`audit/dp_settings_logreg.json`). Several other settings did almost as well.
 3. **ε is stated for a partner hospital**, which knows its own part of the noise,
    at δ = 0.0001. "Without encryption" means the same ε against the server,
    which would then see each hospital's update by itself.
@@ -165,10 +192,32 @@ Also seen:
 - Using the model without joining was again as good as joining for a 15-patient
   hospital (difference 0.000).
 
+## Third rehearsal, with Amendment 2, 25 December 2026
+
+All 28 steps ran without errors on the same invented patients. **The five main
+tests gave exactly the same numbers as in the second rehearsal.**
+
+Transplant patients, invented:
+
+| Training | AUROC, network | AUROC, logistic | Exposure, network | Exposure, logistic |
+|---|---|---|---|---|
+| Ordinary, 2 against 12 rounds | 0.636 | 0.669 | 0.702 | 0.714 |
+| Protected, no noise | 0.695 | 0.659 | 0.619 | 0.733 |
+| Protected, ε = 3 | 0.687 | 0.605 | 0.582 | 0.605 |
+
+No difference in AUROC was clear: every interval includes zero. With protected
+training the network exposed these patients less. This checks the code and does
+not predict the result on real patients.
+
+The check beside T5 was added afterwards, and the five steps that depend on it were
+run again. All earlier results stayed exactly the same. T5's difference is +0.144,
+with an interval of 0.132 to 0.154 when patients and cohorts are both resampled.
+For untrained models it is 0.000 (-0.003 to 0.004).
+
 ## Final runs
 
 ```bash
-bash audit/run_all.sh                                 # PBC and heart, about 30 minutes
+bash audit/run_all.sh                                 # PBC and heart, about 35 minutes
 python -m audit.baselines --cohort pbc --tabpfn --splits 20    # own environment, see requirements-audit.txt
 ```
 

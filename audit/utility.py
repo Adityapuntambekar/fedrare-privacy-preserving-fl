@@ -13,8 +13,10 @@ that class. An F1 near zero without privacy cannot show what privacy costs.
 
   python -m audit.utility --tune           # once, on SYNTHETIC patients only
   python -m audit.utility --cohort pbc
-Outputs: audit/dp_settings.json (tune);
-         results/audit/utility_<cohort>{,_summary}.csv
+With --arch logreg both commands do the same for federated logistic regression,
+with its own settings and its own output files (names ending in _logreg).
+Outputs: audit/dp_settings{,_logreg}.json (tune);
+         results/audit/utility_<cohort>{,_logreg}{,_summary}.csv
 """
 
 import argparse
@@ -29,7 +31,7 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import train_test_split
 
 from audit import cohorts, dp, engine, stats
-from audit.run_audit import OUT, SETTINGS, train
+from audit.run_audit import OUT, settings_file, train
 
 TEST_SIZE = 0.2
 RATIO = TEST_SIZE / (1 - TEST_SIZE)          # n_test / n_train for the corrected test
@@ -54,10 +56,10 @@ def make_splits(c, J, seed0=1000):
     return fits, tests
 
 
-def predict(c, fits, seeds, seed, chunk, train_fn):
+def predict(c, fits, seeds, seed, chunk, train_fn, arch="mlp"):
     """Probabilities (J, seeds, patients, classes). train_fn(X, y, fits, sizes, gen, init_gen) -> params."""
     X, y = torch.as_tensor(c.X), torch.as_tensor(c.y).long()
-    sizes = engine.layer_sizes("mlp", X.shape[1], len(c.classes))
+    sizes = engine.layer_sizes(arch, X.shape[1], len(c.classes))
     J = fits[0].shape[0]
     rep = [torch.as_tensor(np.repeat(f, seeds, axis=0)) for f in fits]
     out = []
@@ -69,15 +71,15 @@ def predict(c, fits, seeds, seed, chunk, train_fn):
     return np.concatenate(out).reshape(J, seeds, len(y), -1)
 
 
-def arm_probs(c, arm, eps, fits, seeds, seed=0, chunk=64, settings=None):
+def arm_probs(c, arm, eps, fits, seeds, seed=0, chunk=64, settings=None, arch="mlp"):
     def fn(X, y, f, sizes, gen, init_gen):
         if settings is not None:  # tuning
             z = dp.noise_multiplier(eps, settings["steps"], c.K,
                                     view="server_no_he" if arm == "dp_open" else "participant")
             return engine.train_dp(X, y, f, sizes, gen, init_gen, settings["steps"], settings["lr"],
                                    settings["C"], z)[0]
-        return train(arm, X, y, f, sizes, gen, init_gen, c.K, eps)[0]
-    return predict(c, fits, seeds, seed, chunk, fn)
+        return train(arm, X, y, f, sizes, gen, init_gen, c.K, eps, arch=arch)[0]
+    return predict(c, fits, seeds, seed, chunk, fn, arch)
 
 
 def score(c, probs, tests):
@@ -97,26 +99,26 @@ def score(c, probs, tests):
     return pd.DataFrame(rows)
 
 
-def tune(splits, seeds, chunk):
+def tune(splits, seeds, chunk, arch="mlp"):
     """Each arm gets its own best settings, so neither is favoured."""
     data = [(c, *make_splits(c, splits)) for c in map(cohorts.load, PRACTICE)]
     best, grids = {}, {}
     for arm in ("dp", "dp_open"):
-        best[arm], grids[arm] = tune_arm(data, arm, seeds, chunk)
+        best[arm], grids[arm] = tune_arm(data, arm, seeds, chunk, arch)
     keep = ("steps", "lr", "C")
-    with open(SETTINGS, "w") as f:
+    with open(settings_file(arch), "w") as f:
         json.dump({k: best["dp"][k] for k in keep} |
                   {"without_encryption": {k: best["dp_open"][k] for k in keep},
                    "chosen_on": "invented patients (audit/practice.py): " + ", ".join(PRACTICE), "eps_when_tuning": TUNE_EPS,
                    "rule": "highest macro one-vs-rest AUROC, separately for each arm", "grid": grids}, f, indent=2)
-    print(f"[tune] wrote {SETTINGS}: {best}")
+    print(f"[tune] wrote {settings_file(arch)}: {best}")
 
 
-def tune_arm(data, arm, seeds, chunk):
+def tune_arm(data, arm, seeds, chunk, arch="mlp"):
     res = []
     for steps, lr, C in itertools.product(*GRID.values()):
         s = {"steps": steps, "lr": lr, "C": C}
-        auc = np.mean([score(c, arm_probs(c, arm, TUNE_EPS, fits, seeds, chunk=chunk, settings=s), tests)
+        auc = np.mean([score(c, arm_probs(c, arm, TUNE_EPS, fits, seeds, chunk=chunk, settings=s, arch=arch), tests)
                       .groupby("outcome").auroc.mean().mean() for c, fits, tests in data])
         res.append({**s, "macro_auroc": round(float(auc), 4)})
         print(f"[tune] {arm} {res[-1]}", flush=True)
@@ -127,6 +129,7 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cohort", choices=["pbc", "pbc-trial", "heart", "synthetic"])
     ap.add_argument("--tune", action="store_true")
+    ap.add_argument("--arch", default="mlp", choices=["mlp", "logreg"])
     ap.add_argument("--splits", type=int)
     ap.add_argument("--seeds", type=int)
     ap.add_argument("--eps", type=float, nargs="+", default=[1, 3, 8])
@@ -136,7 +139,7 @@ def main():
     if a.threads:
         torch.set_num_threads(a.threads)
     if a.tune:
-        return tune(a.splits or 10, a.seeds or 3, a.chunk)
+        return tune(a.splits or 10, a.seeds or 3, a.chunk, a.arch)
     if not a.cohort:
         ap.error("give --cohort or --tune")
 
@@ -144,14 +147,18 @@ def main():
     fits, tests = make_splits(c, a.splits or 100)
     parts = []
     arms = [("fedavg", None), ("dp_inf", None)] + [(k, e) for k in ("dp", "dp_open") for e in a.eps]
+    name = c.name
+    if a.arch != "mlp":  # a simpler model may need more than the network's 2 rounds, so show both
+        arms.insert(1, ("fedavg12", None))
+        name += f"_{a.arch}"
     for arm, eps in arms:
-        d = score(c, arm_probs(c, arm, eps, fits, a.seeds or 5, chunk=a.chunk), tests)
+        d = score(c, arm_probs(c, arm, eps, fits, a.seeds or 5, chunk=a.chunk, arch=a.arch), tests)
         parts.append(d.assign(arm=arm if eps is None else f"{arm}_eps{eps:g}"))
         print(f"[utility] {parts[-1].arm.iloc[0]}: " +
               ", ".join(f"{o}={v:.3f}" for o, v in d.groupby("outcome").auroc.mean().items()), flush=True)
     r = pd.concat(parts, ignore_index=True)
     os.makedirs(OUT, exist_ok=True)
-    r.to_csv(os.path.join(OUT, f"utility_{c.name}.csv"), index=False)
+    r.to_csv(os.path.join(OUT, f"utility_{name}.csv"), index=False)
 
     rows = []
     for metric in ["auroc", "avg_precision"]:
@@ -168,7 +175,7 @@ def main():
                              "share_of_signal_lost": cost["mean"] / (w[("fedavg", o)].mean() - 0.5)
                              if metric == "auroc" else np.nan})
     s = pd.DataFrame(rows)
-    s.to_csv(os.path.join(OUT, f"utility_{c.name}_summary.csv"), index=False)
+    s.to_csv(os.path.join(OUT, f"utility_{name}_summary.csv"), index=False)
     print(s.round(3).to_string(index=False))
 
 
