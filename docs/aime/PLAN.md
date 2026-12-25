@@ -55,7 +55,7 @@ number of tests and the Holm correction are unchanged.
 
 ## Amendment 2, 25 December 2026
 
-Also made **before any final run**. It adds one result beside the main tests and
+Also made **before any final run**. It adds two results beside the main tests and
 changes none of them.
 
 - **Federated logistic regression is shown next to the network**
@@ -69,6 +69,11 @@ changes none of them.
   12 rounds against the network after 2, as it would be deployed. After 2 rounds
   logistic regression is hardly trained (transplant AUROC 0.51 on invented
   patients, 0.67 after 12). Both rows are shown.
+- **T5 gets a check.** T5 treats patients as independent, but they share the same
+  40 random cohorts at each level, so its p-value is somewhat too small. Beside it
+  we report every cohort's average, and an interval for the same difference that
+  resamples both patients and cohorts (`audit/rarity.py`). **If that interval
+  includes zero, the paper says that T5 rests on treating patients as independent.**
 
 ## Main tests
 
@@ -111,6 +116,7 @@ Reported beside them, not part of the decision:
 - all four real hospitals: exposure with and without noise
 - **federated logistic regression next to the network**: accuracy and exposure per
   outcome, with intervals (`audit/second_model.py`)
+- **T5 per random cohort**, with an interval that resamples patients and cohorts
 - TabPFN, the Mayo score, a larger bias correction, the raw uncorrected numbers
 
 ## Rules fixed in advance
@@ -202,6 +208,11 @@ Transplant patients, invented:
 No difference in AUROC was clear: every interval includes zero. With protected
 training the network exposed these patients less. This checks the code and does
 not predict the result on real patients.
+
+The check beside T5 was added afterwards, and the five steps that depend on it were
+run again. All earlier results stayed exactly the same. T5's difference is +0.144,
+with an interval of 0.132 to 0.154 when patients and cohorts are both resampled.
+For untrained models it is 0.000 (-0.003 to 0.004).
 
 ## Final runs
 

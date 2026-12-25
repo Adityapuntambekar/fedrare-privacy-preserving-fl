@@ -7,6 +7,7 @@ import os
 import sys
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 from scipy.integrate import quad
@@ -15,7 +16,7 @@ from scipy.stats import norm
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from audit import cohorts, dp, engine, run_audit, stats, utility  # noqa: E402
+from audit import cohorts, dp, engine, rarity, run_audit, stats, utility  # noqa: E402
 from hospital_node.model import CirrhosisMLP  # noqa: E402
 
 
@@ -166,6 +167,37 @@ def test_noise_scale_of_the_released_total():
                            steps=1, lr=20.0, C=1e-6, z=2e6)      # gradients negligible, noise sd = 2
     b = engine.init_params(200, sizes, torch.Generator().manual_seed(2))
     assert float((a[0][0] - b[0][0]).std()) == pytest.approx(20.0 / 20 * 2.0, rel=0.05)
+
+
+# --- the check beside T5 ----------------------------------------------------
+
+def _cohort_table(rng, gap, shared, patients=60, draws=20, held=15):
+    """`shared` is how much whole cohorts differ from each other."""
+    rows, base = [], rng.normal(0.6, 0.02, patients)
+    for level in (0.05, 0.50):
+        for d in range(draws):
+            who, bump = rng.choice(patients, held, replace=False), rng.normal(0, shared)
+            rows.append(pd.DataFrame({"level": level, "draw": d, "patient": who, "group": "thinned",
+                                      "auc": base[who] + gap * (level == 0.05) + bump + rng.normal(0, 0.01, held)}))
+    return pd.concat(rows)
+
+
+def test_cohort_check_agrees_with_t5_and_sees_shared_cohorts():
+    rng = np.random.default_rng(0)
+    long = _cohort_table(rng, gap=0.1, shared=0.05)
+    per = long.groupby(["level", "group", "patient"], as_index=False).auc.mean()
+    d, _ = rarity.paired(per)
+    each, r = rarity.by_cohort(long, n_boot=500)
+    assert r["difference"] == pytest.approx(d.mean()) and r["patients"] == len(d) and len(each) == 40
+    lo, hi = stats.bootstrap_mean_ci(d)                    # patients only: blind to the shared part
+    assert r["ci_high"] - r["ci_low"] > 1.5 * (hi - lo)
+
+
+def test_cohort_check_covers_zero_when_rarity_does_nothing():
+    rng = np.random.default_rng(1)
+    hit = [r["ci_low"] <= 0 <= r["ci_high"] for r in
+           (rarity.by_cohort(_cohort_table(rng, gap=0.0, shared=0.05), n_boot=200)[1] for _ in range(60))]
+    assert np.mean(hit) > 0.85
 
 
 # --- the second model ------------------------------------------------------
