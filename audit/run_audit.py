@@ -12,6 +12,8 @@ data.
 Arms:
   fedavg    FedRare's protocol, 2 rounds: the median early-stopped round in
             results/attacks/early_stopping.csv, so what would be deployed
+            (logistic regression learns more slowly: its rounds were chosen on
+            invented patients, see dp_settings.json)
   fedavg12  the full 12-round budget, i.e. without early stopping
   dp        DP training, (eps, delta) as faced by a PARTICIPATING hospital
   dp_open   the same guarantee WITHOUT encryption: every hospital must hide from
@@ -24,6 +26,8 @@ Arms:
 Examples:
   python -m audit.run_audit --cohort pbc --arm fedavg
   python -m audit.run_audit --cohort pbc --arm dp --eps 8
+The same with a simpler model, logistic regression:
+  python -m audit.run_audit --cohort pbc --arm dp --eps 3 --arch logreg
 Pool-size runs for the bias correction (same training size, two pool sizes):
   python -m audit.run_audit --cohort pbc --arm fedavg --fit-frac 0.25 --pool-frac 1
   python -m audit.run_audit --cohort pbc --arm fedavg --fit-frac 0.25 --pool-frac 0.5
@@ -49,12 +53,14 @@ NOISY = ("dp", "dp_open")
 ROUNDS = {"fedavg": 2, "fedavg12": 12}
 
 
-def dp_settings():
+def dp_settings(arch="mlp"):
+    """Chosen on invented patients, separately for the network and for logistic regression."""
     if not os.path.exists(SETTINGS):
         raise FileNotFoundError("audit/dp_settings.json is missing. Choose the DP hyperparameters on "
                                 "synthetic patients first: python -m audit.utility --tune")
     with open(SETTINGS) as f:
-        return json.load(f)
+        s = json.load(f)
+    return s if arch == "mlp" else s[arch]
 
 
 def tag(cohort, arm, eps=None, arch="mlp", fit_frac=0.5, pool_frac=1.0):
@@ -68,23 +74,24 @@ def tag(cohort, arm, eps=None, arch="mlp", fit_frac=0.5, pool_frac=1.0):
     return t
 
 
-def train(arm, X, y, fits, sizes, gen, init_gen, K, eps=None, site=None, shared_init=False):
+def train(arm, X, y, fits, sizes, gen, init_gen, K, eps=None, site=None, shared_init=False, arch="mlp", watch=None):
     """One batch of models for any arm. Returns (params, scores, info)."""
     if arm in ROUNDS:
-        p, s = engine.train_fedavg(X, y, fits, sizes, gen, init_gen, rounds=ROUNDS[arm],
-                                   shared_init=shared_init, site=site)
-        return p, s, {"rounds": ROUNDS[arm]}
+        rounds = ROUNDS[arm] if arch == "mlp" else dp_settings(arch)["fedavg_rounds"]
+        p, s = engine.train_fedavg(X, y, fits, sizes, gen, init_gen, rounds=rounds,
+                                   shared_init=shared_init, site=site, watch=watch)
+        return p, s, {"rounds": rounds}
     if arm == "null":
         p = engine.init_params(fits[0].shape[0], sizes, init_gen, shared_init)
         return p, {"final": engine.margin(engine.logits_all(p, X), y)}, {}
-    h = dp_settings()
+    h = dp_settings(arch)
     if arm == "dp_open":
         h = h["without_encryption"]
         z = dp.noise_multiplier(eps, h["steps"], K, view="server_no_he")
     else:
         z = 0.0 if arm == "dp_inf" else dp.noise_multiplier(eps, h["steps"], K)
     p, s = engine.train_dp(X, y, fits, sizes, gen, init_gen, h["steps"], h["lr"], h["C"], z,
-                           shared_init=shared_init, site=site)
+                           shared_init=shared_init, site=site, watch=watch)
     return p, s, {**{k: h[k] for k in ("steps", "lr", "C")}, "z": z}
 
 
@@ -136,7 +143,7 @@ def main():
         shared = a.arm != "null"
         init_gen = torch.Generator().manual_seed(a.seed if shared else a.seed * 1_000_003 + done + 1)
         fits, pool, n_sizes = draw_members(c, M, a.fit_frac, a.pool_frac, a.seed, gen)
-        _, s, info = train(a.arm, X, y, fits, sizes, gen, init_gen, c.K, a.eps, site, shared)
+        _, s, info = train(a.arm, X, y, fits, sizes, gen, init_gen, c.K, a.eps, site, shared, a.arch)
         A = torch.zeros(M, len(y), dtype=torch.bool)
         for f in fits:
             A.scatter_(1, f, True)

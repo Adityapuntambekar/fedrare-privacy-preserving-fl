@@ -18,10 +18,16 @@ done
 $PY audit.analyse ${C}_fedavg ${C}_fedavg12 ${C}_dp_inf ${C}_null \
     ${C}_dp_eps{1,3,8} ${C}_dp_open_eps{1,3,8}
 $PY audit.drop --cohort $C
+$PY audit.partner --cohort $C
 $PY audit.run_audit --cohort $C --arm fedavg --fit-frac 0.25 --pool-frac 1
 $PY audit.run_audit --cohort $C --arm fedavg --fit-frac 0.25 --pool-frac 0.5
 $PY audit.analyse --decompose ${C}_fedavg_fit0.25_pool1 ${C}_fedavg_fit0.25_pool0.5
 $PY audit.utility --cohort $C
+# the same with a simpler model, logistic regression
+$PY audit.run_audit --cohort $C --arm fedavg --arch logreg
+$PY audit.run_audit --cohort $C --arm dp --eps 3 --arch logreg
+$PY audit.analyse ${C}_fedavg_logreg ${C}_dp_eps3_logreg
+$PY audit.utility --cohort $C --arch logreg
 $PY audit.baselines --cohort $C
 $PY audit.rarity --cohort $R
 $PY audit.rarity --cohort $R --arm null

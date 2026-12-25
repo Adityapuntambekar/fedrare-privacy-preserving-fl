@@ -13,10 +13,10 @@ These patients are built from public knowledge only:
     + 2.38 ln(prothrombin time) + 0.859 edema
   - transplant goes to a few patients who are both ill and not old, since
     transplant programmes of that time preferred younger patients
-No value in this file was computed from the study's patients. (The Mayo model
-itself was derived from this cohort in 1989 and is public.)
-
-The constants were set once so that about 38% die and 6% are transplanted.
+Two things here do come from the study's patients, both long public: the Mayo
+model was derived from this cohort in 1989, and the constants were set once so
+that about 38% die and 6% are transplanted, which are this cohort's own rates.
+Nothing else was computed from them.
 """
 
 import numpy as np

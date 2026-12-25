@@ -95,6 +95,23 @@ def test_keys_survive_a_round_trip_to_disk(keys, tmp_path):
     assert sorted(os.listdir(tmp_path / "server")) == ["context.bin", "public.bin"]   # nothing secret
 
 
+def test_a_key_serves_one_training_only(tmp_path):
+    folder = str(tmp_path)
+    cc, H = split_key.ceremony(2)
+    split_key.save(cc, H, folder)
+    split_key.claim(1, folder)
+    with pytest.raises(RuntimeError):             # a second training with the same key
+        split_key.claim(1, folder)
+    split_key.claim(2, folder)                    # the other hospital has its own mark
+    split_key.save(*split_key.ceremony(2), folder)
+    split_key.claim(1, folder)                    # new keys can be used again
+    ct = H[0].encrypt([1.0])
+    H[0].openings = split_key.MAX_OPENINGS - 1
+    H[0].open_piece(ct, 0)
+    with pytest.raises(RuntimeError):             # too many openings in one training
+        H[0].open_piece(ct, 1)
+
+
 # --- locks 2 and 3: noise and scores ---------------------------------------
 
 def test_secure_normal_is_standard_normal():

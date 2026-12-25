@@ -21,10 +21,13 @@ Design
              correction, averaged per patient over the draws that hold them.
 Pre-specified comparison (T5): patients with heart disease, 5% against 50%,
 paired by patient, one-sided Wilcoxon.
+Reported beside it: the same difference with the random cohort as the unit
+(Welch's t-test). Patients share the same draws, so the test over patients is a
+little too sure of itself; this one is not.
 
   python -m audit.rarity --cohort synthetic --draws 2 --models 64     (a check)
   python -m audit.rarity --cohort heart
-Output: results/audit/rarity_<cohort>{,_summary}.csv
+Output: results/audit/rarity_<cohort>{,_summary,_draws}.csv
 """
 
 import argparse
@@ -34,7 +37,7 @@ import time
 import numpy as np
 import pandas as pd
 import torch
-from scipy.stats import wilcoxon
+from scipy.stats import ttest_ind, wilcoxon
 
 from audit import cohorts, engine, stats
 from audit.analyse import in_out_stats
@@ -97,6 +100,15 @@ def paired(per, a=0.05, b=0.50):
     return d, float(wilcoxon(d, alternative="greater").pvalue)
 
 
+def by_cohort(draws, a=0.05, b=0.50):
+    """The same difference with one number per random cohort: (difference, one-sided p, 95% interval)."""
+    v = draws[draws.group == "thinned"].groupby(["level", "draw"]).auc.mean()
+    r = ttest_ind(v[a], v[b], equal_var=False)
+    lo, hi = r.confidence_interval(0.95)
+    p = ttest_ind(v[a], v[b], equal_var=False, alternative="greater").pvalue
+    return float(v[a].mean() - v[b].mean()), float(p), (float(lo), float(hi))
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--cohort", default="heart", choices=["heart", "synthetic"])
@@ -122,7 +134,8 @@ def main():
             rows.append(pd.DataFrame({"level": level, "draw": d, "patient": c.pid[idx],
                                       "group": np.where(rare[idx], "thinned", "others"), "auc": auc}))
         print(f"[rarity] {level:.0%} done, {time.time() - t0:.0f}s", flush=True)
-    per = pd.concat(rows).groupby(["level", "group", "patient"], as_index=False).auc.mean()
+    draws = pd.concat(rows)
+    per = draws.groupby(["level", "group", "patient"], as_index=False).auc.mean()
     out = []
     for (level, group), q in per.groupby(["level", "group"]):
         lo, hi = stats.bootstrap_mean_ci(q.auc)
@@ -132,9 +145,14 @@ def main():
     name = f"rarity_{a.cohort}" + ("" if a.arm == "fedavg" else f"_{a.arm}")
     per.to_csv(os.path.join(OUT, name + ".csv"), index=False)
     s.to_csv(os.path.join(OUT, name + "_summary.csv"), index=False)
+    draws.groupby(["level", "draw", "group"], as_index=False).auc.mean().to_csv(
+        os.path.join(OUT, name + "_draws.csv"), index=False)
     print(s.round(3).to_string(index=False))
     d, p = paired(per)
     print(f"[rarity] thinned group, 5% minus 50%: {d.mean():+.3f} over {len(d)} patients, one-sided p = {p:.3g}")
+    d, p, (lo, hi) = by_cohort(draws)
+    print(f"[rarity] the same per random cohort: {d:+.3f} [{lo:+.3f}, {hi:+.3f}] over {a.draws} cohorts a level, "
+          f"one-sided p = {p:.3g}")
 
 
 if __name__ == "__main__":

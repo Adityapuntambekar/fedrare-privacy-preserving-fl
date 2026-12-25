@@ -32,9 +32,18 @@ round, which keeps the privacy accounting exact.
 |---|---|---|
 | Server | ciphertexts and sealed pieces | nothing readable |
 | Outsider with the final model | the model | 2.5 |
-| **One partner hospital, also if it works with the server** | every round's noisy total | **3.0** |
+| **One partner hospital, also if it shares notes with the server** | every round's noisy total | **3.0** |
 | Two hospitals together | the same, minus their own noise | 3.8 |
 | Three hospitals together | the fourth hospital's noisy sum | 5.8 |
+| One hospital with a server that **cheats** | one hospital's noisy sum, passed off as the total | 5.8 |
+
+The 3.0 needs everyone to follow the protocol. A cheating server can hand out one
+hospital's update as if it were the total. The noise that hospital added itself
+still protects its patients, but less.
+
+**What ε means here:** the model would look almost the same if one patient's record
+were blanked out. If the patient is swapped for a different one instead, the same
+noise gives ε = 6.9. Both are common definitions, so always say which one is meant.
 
 ## Limits
 
@@ -42,6 +51,12 @@ round, which keeps the privacy accounting exact.
   not built.
 - Everyone is assumed to follow the protocol. A server that forges messages, or
   a hospital that sends false updates, is not detected.
+- **One key, one training.** Opening a total gives away a little about each key
+  share. OpenFHE hides this with noise of a fixed size. Its developers call that
+  enough for a limited number of openings, "in the hundreds", and not a proof
+  ([source](https://openfhe.discourse.group/t/security-guarantees-and-best-practices-for-fixed-noise-multiparty-vs-noise-flooding-multiparty/1784)).
+  One training opens 100 totals. The code refuses to use a key twice, or for more
+  than 128 openings.
 - `split_key.py` runs the key ceremony in one place, for testing. In a real
   deployment each hospital runs its own step on its own machine.
 - Threshold CKKS and shared noise are known techniques. What FedRare adds is
@@ -58,7 +73,7 @@ similar). On Windows use WSL.
 python -m pytest tests/test_locks.py -q
 python -m locks.protocol --cohort synthetic --eps 3
 
-python -m locks.split_key --hospitals 4            # writes keys/split/, git-ignored
+python -m locks.split_key --hospitals 4            # new keys for every training; keys/split/ is git-ignored
 python -m locks.flower_app server
 python -m locks.flower_app hospital --id 1         # and 2, 3, 4, each in its own terminal
 ```
