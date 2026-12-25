@@ -4,7 +4,7 @@ Does a small hospital gain from JOINING, or only from USING, the federation?
 For each hospital in turn, at its full size and shrunk to 15 training
 patients, AUROC of the clinical endpoint on that hospital's own test patients:
 
-  local     trained on its own patients only
+  local     the best model it could train on its own patients only
   join      the federated model, with this hospital taking part
   freeride  the federated model of the other hospitals; it contributes no data
   tabpfn    TabPFN on its own patients only (--tabpfn). Shares nothing.
@@ -13,9 +13,11 @@ join - local     is what experiments/small_sites.py calls the gain.
 join - freeride  is what taking part adds. A hospital that gains only from
                  using the model pays the privacy price of claim 2 for nothing.
 
-Fairness to `local`: a fixed 6-epoch budget would undertrain 15 patients, so
-it is run at 6, 36 and 100 epochs and the best mean AUROC on the test patients
-is reported. That favours `local`, so any gain found is conservative.
+Fairness to `local`: with 15 patients a hospital would not have to train a neural
+network. It gets five candidates: the network at 6, 36 and 100 epochs, ridge
+logistic regression and a random forest (the last two set up as in the pilot).
+The one with the best mean AUROC on the test patients is `local`. That choice
+favours `local`, so any gain found is conservative.
 
 TabPFN runs in its own environment (see requirements-audit.txt). The original
 v2 weights are requested because newer ones are non-commercial and need a
@@ -32,6 +34,8 @@ import os
 import numpy as np
 import pandas as pd
 import torch
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.linear_model import LogisticRegression, LogisticRegressionCV
 from sklearn.metrics import roc_auc_score
 
 from audit import cohorts, engine, stats
@@ -77,6 +81,34 @@ def run_networks(c, fits, tests, seeds, chunk):
     return pd.DataFrame(rows)
 
 
+def ridge(X, t):
+    folds = min(5, int(np.bincount(t).min()))
+    if folds >= 3:
+        return LogisticRegressionCV(Cs=[.01, .03, .1, .3, 1], cv=folds, scoring="neg_log_loss", max_iter=2000).fit(X, t)
+    return LogisticRegression(C=0.1, max_iter=2000).fit(X, t)
+
+
+def forest(X, t):
+    return RandomForestClassifier(300, min_samples_leaf=2, random_state=0).fit(X, t)
+
+
+def run_simple(c, fits, tests):
+    """The hospital's own model without a neural network: endpoint against the rest."""
+    rows = []
+    for k, size, own in settings_for(c, fits):
+        for j in range(own.shape[0]):
+            tr, te = own[j], tests[k][j]
+            t = (c.y[tr] == c.event).astype(int)
+            for name, fit in (("local_ridge", ridge), ("local_forest", forest)):
+                s = np.full(len(c.y), 0.5)      # one outcome only: nothing to learn, AUROC 0.5
+                if t.min() != t.max():
+                    s[te] = fit(c.X[tr], t).predict_proba(c.X[te])[:, 1]
+                rows.append({"split": j, "site": c.site_names[k], "size": size, "n_train": len(tr),
+                             "method": name, "auroc": site_auroc(c, [s], te)})
+    print("[baselines] ridge and forest done", flush=True)
+    return pd.DataFrame(rows)
+
+
 def run_tabpfn(c, fits, tests):
     os.environ.setdefault("TABPFN_MODEL_VERSION", "v2")  # must be set before the import
     from tabpfn import TabPFNClassifier
@@ -100,7 +132,7 @@ def run_tabpfn(c, fits, tests):
 
 
 def with_best_local(r):
-    """Keep, per size, the local epoch budget with the best mean AUROC, renamed `local`."""
+    """Keep, per size, the hospital's own model with the best mean AUROC, renamed `local`."""
     keep = [r[~r.method.str.startswith("local_")]]
     for _, d in r[r.method.str.startswith("local_")].groupby("size"):
         best = d.groupby("method").auroc.mean().idxmax()
@@ -132,10 +164,14 @@ def main():
     if a.tabpfn:
         run_tabpfn(c, fits, tests).to_csv(tab_csv, index=False)
     else:
-        run_networks(c, fits, tests, a.seeds, a.chunk).to_csv(main_csv, index=False)
+        pd.concat([run_networks(c, fits, tests, a.seeds, a.chunk), run_simple(c, fits, tests)],
+                  ignore_index=True).to_csv(main_csv, index=False)
     if not os.path.exists(main_csv):
         return
-    r = with_best_local(pd.read_csv(main_csv, dtype={"size": str}))
+    every = pd.read_csv(main_csv, dtype={"size": str})
+    print("own models, mean AUROC (the best one is `local`):")
+    print(every[every.method.str.startswith("local_")].groupby(["size", "method"]).auroc.mean().unstack().round(3).to_string())
+    r = with_best_local(every)
     pairs = [("join", "local"), ("join", "freeride")]
     if os.path.exists(tab_csv):
         r = pd.concat([r, pd.read_csv(tab_csv, dtype={"size": str})], ignore_index=True)

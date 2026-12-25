@@ -17,6 +17,7 @@ for e in 1 3 8; do
 done
 $PY audit.analyse ${C}_fedavg ${C}_fedavg12 ${C}_dp_inf ${C}_null \
     ${C}_dp_eps{1,3,8} ${C}_dp_open_eps{1,3,8}
+$PY audit.drop --cohort $C
 $PY audit.run_audit --cohort $C --arm fedavg --fit-frac 0.25 --pool-frac 1
 $PY audit.run_audit --cohort $C --arm fedavg --fit-frac 0.25 --pool-frac 0.5
 $PY audit.analyse --decompose ${C}_fedavg_fit0.25_pool1 ${C}_fedavg_fit0.25_pool0.5

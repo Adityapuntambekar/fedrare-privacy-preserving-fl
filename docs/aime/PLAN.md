@@ -13,8 +13,9 @@ is still exposed. **Fix** it with three locks (`locks/`). **Attack again.**
 **Check** at real hospitals.
 
 One sentence: encryption alone leaves the rarest patients exposed to partner
-hospitals; noise shared under a split key protects them, and the encryption is
-what keeps that noise affordable.
+hospitals; protected training (clipping and shared noise) lowers that exposure,
+the noise puts a provable limit on it, and the encryption is what keeps that
+noise affordable.
 
 ## Disclosure: a pilot came first
 
@@ -35,6 +36,23 @@ Decisions that the pilot, or the make-up of the data, changed:
   others. The pilot saw that only at ε = 1. It is now reported beside the main
   tests.
 
+## Amendment 1, 25 December 2026
+
+Made after the plan was merged and **before any final run**. T2, T4, T5, the
+number of tests and the Holm correction are unchanged.
+
+- **T1 is harder to pass.** It compared the federated model only with the same
+  network trained alone. The pilot had also tried two simpler models on the same
+  PBC patients, and both did better than that network at 15 patients: AUROC 0.774
+  (ridge logistic regression) and 0.776 (random forest) against 0.740. The first
+  plan did not mention this. Against them the pilot gain was +0.079 (95% CI
+  -0.003 to 0.160) and +0.077 (0.003 to 0.152), not +0.113.
+- **T3 keeps its comparison and its test; its claim is narrower.** T3 changes the
+  training method and adds noise at the same time. In two checks on invented
+  patients, about two thirds and about 85% of the drop came from the method,
+  before any noise was added. So T3 cannot show that the noise alone protects.
+  Only the noise gives a guarantee, whatever its share of the measured drop.
+
 ## Main tests
 
 Coded in `audit/primary.py`. One-sided, Holm correction across the five, a claim
@@ -42,14 +60,20 @@ holds at adjusted p < 0.05.
 
 | | Claim | Data | Test |
 |---|---|---|---|
-| T1 | A 15-patient hospital does better with the federated model than alone | PBC | Nadeau-Bengio, 50 splits |
+| T1 | A 15-patient hospital does better with the federated model than with the best model it can train alone | PBC | Nadeau-Bengio, 50 splits |
 | T2 | Encryption alone is not enough: transplant patients are the most exposed to partner hospitals | PBC | Permutation within hospitals |
-| T3 | Shared noise (ε = 3) lowers their exposure | PBC | Paired Wilcoxon over the transplant patients |
+| T3 | Protected training (clipping and shared noise, ε = 3) lowers their exposure | PBC | Paired Wilcoxon over the transplant patients |
 | T4 | Encryption pays for the noise: at ε = 3, transplant is predicted better with encryption than without | PBC | Nadeau-Bengio, 100 splits |
 | T5 | It is rarity, not PBC: the same patients are more exposed when their group is 5% than when it is 50% | Three real heart hospitals | Paired Wilcoxon over patients |
 
+In T1, "the best model it can train alone" is the best of five on the test
+patients: the network at 6, 36 and 100 epochs, ridge logistic regression, and a
+random forest. Choosing it that way favours the hospital's own model.
+
 **What we will do with each answer**
 
+- T1 fails: we report the difference and its interval, and do not claim that a
+  15-patient hospital gains over its best own model.
 - T2 or T3 fails: the central claim fails. We say so, and the paper becomes a
   short paper on the method.
 - T4 fails: we report the difference and its interval, and drop "encryption
@@ -59,6 +83,9 @@ holds at adjusted p < 0.05.
 Reported beside them, not part of the decision:
 
 - ε = 1 and 8; noise-free training; 12 rounds
+- **where the drop in T3 comes from**: how much from the training method and how
+  much from the noise, with intervals (`audit/drop.py`)
+- the federated model against each of the five own models separately
 - **what the noise costs**, for every outcome, with intervals
 - **using the model without joining.** A 15-patient hospital may gain just as
   much by only receiving the model. If so, T1 must be worded as "gains from the
@@ -87,7 +114,9 @@ Reported beside them, not part of the decision:
 6. The audit trains many models in plain arithmetic. `tests/test_locks.py` checks
    that the encrypted protocol trains the same model.
 
-## Rehearsal on invented patients, 24 December 2026
+## First rehearsal on invented patients, 24 December 2026
+
+This was before Amendment 1, so T1 is the old, easier test here.
 
 `bash audit/run_all.sh rehearsal` ran every step in 15 minutes on two cores.
 The invented patients have the effects built in, so this checks the code, not
@@ -106,6 +135,35 @@ all of them), and none between 5% and 50%. Using the model without joining was
 as good as joining for a 15-patient hospital (difference 0.000).
 
 **T4 is the test most likely to fail.** Its effect was small in the rehearsal.
+
+## Second rehearsal, with Amendment 1, 25 December 2026
+
+The same script on the same invented patients, now 20 steps with `audit/drop.py`.
+All of them ran without errors.
+
+| Test | Effect | p | Adjusted p | |
+|---|---|---|---|---|
+| T1 | +0.068 AUROC | 0.04 | 0.058 | just missed |
+| T2 | +0.116 exposure | 0.0001 | 0.0003 | holds |
+| T3 | -0.120 exposure | < 0.0001 | < 0.0001 | holds |
+| T4 | +0.014 AUROC | 0.03 | 0.058 | just missed |
+| T5 | +0.144 exposure | < 0.0001 | < 0.0001 | holds |
+
+**The harder T1 also makes T4 harder to pass.** T4 is calculated as before and
+its effect did not change. But the Holm correction ties the five tests together:
+a larger p-value for T1 raises the bar for T4. **T1 and T4 are now the tests most
+likely to fail.** We saw this before any final run and leave the plan as it is.
+Changing it because a rehearsal missed would be tuning it until it passes.
+
+Also seen:
+
+- Of the drop in T3, 69% came from the training method and 31% from the noise.
+- Untrained models again showed no gap between outcomes (0.51 for all of them),
+  and none between 5% and 50%.
+- After correction, no patient's exposure was above the theoretical limit.
+- At ε = 3 no outcome showed a clear loss of accuracy.
+- Using the model without joining was again as good as joining for a 15-patient
+  hospital (difference 0.000).
 
 ## Final runs
 
