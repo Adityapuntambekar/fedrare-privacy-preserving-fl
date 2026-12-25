@@ -7,6 +7,7 @@ import os
 import sys
 
 import numpy as np
+import pandas as pd
 import pytest
 import torch
 from scipy.integrate import quad
@@ -15,7 +16,7 @@ from scipy.stats import norm
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from audit import cohorts, dp, engine, stats  # noqa: E402
+from audit import cohorts, dp, engine, partner, rarity, run_audit, stats, utility  # noqa: E402
 from hospital_node.model import CirrhosisMLP  # noqa: E402
 
 
@@ -166,6 +167,110 @@ def test_noise_scale_of_the_released_total():
                            steps=1, lr=20.0, C=1e-6, z=2e6)      # gradients negligible, noise sd = 2
     b = engine.init_params(200, sizes, torch.Generator().manual_seed(2))
     assert float((a[0][0] - b[0][0]).std()) == pytest.approx(20.0 / 20 * 2.0, rel=0.05)
+
+
+# --- the check beside T5 ----------------------------------------------------
+
+def _cohort_table(rng, gap, shared, patients=60, draws=20, held=15):
+    """`shared` is how much whole cohorts differ from each other."""
+    rows, base = [], rng.normal(0.6, 0.02, patients)
+    for level in (0.05, 0.50):
+        for d in range(draws):
+            who, bump = rng.choice(patients, held, replace=False), rng.normal(0, shared)
+            rows.append(pd.DataFrame({"level": level, "draw": d, "patient": who, "group": "thinned",
+                                      "auc": base[who] + gap * (level == 0.05) + bump + rng.normal(0, 0.01, held)}))
+    return pd.concat(rows)
+
+
+def test_cohort_check_agrees_with_t5_and_sees_shared_cohorts():
+    rng = np.random.default_rng(0)
+    long = _cohort_table(rng, gap=0.1, shared=0.05)
+    per = long.groupby(["level", "group", "patient"], as_index=False).auc.mean()
+    d, _ = rarity.paired(per)
+    each, r = rarity.by_cohort(long, n_boot=500)
+    assert r["difference"] == pytest.approx(d.mean()) and r["patients"] == len(d) and len(each) == 40
+    lo, hi = stats.bootstrap_mean_ci(d)                    # patients only: blind to the shared part
+    assert r["ci_high"] - r["ci_low"] > 1.5 * (hi - lo)
+
+
+def test_cohort_check_covers_zero_when_rarity_does_nothing():
+    rng = np.random.default_rng(1)
+    hit = [r["ci_low"] <= 0 <= r["ci_high"] for r in
+           (rarity.by_cohort(_cohort_table(rng, gap=0.0, shared=0.05), n_boot=200)[1] for _ in range(60))]
+    assert np.mean(hit) > 0.85
+
+
+# --- the second model ------------------------------------------------------
+
+def test_each_model_uses_its_own_settings(tmp_path, monkeypatch):
+    """Logistic regression must never fall back on the network's settings, or change them."""
+    monkeypatch.setattr(run_audit, "SETTINGS", str(tmp_path / "dp_settings.json"))
+    (tmp_path / "dp_settings.json").write_text('{"steps": 3, "lr": 0.1, "C": 1.0}')
+    X, y, site, fits, sizes = _toy()
+    gens = lambda: (torch.Generator().manual_seed(1), torch.Generator().manual_seed(2))  # noqa: E731
+    one = engine.layer_sizes("logreg", 5, 2)
+    with pytest.raises(FileNotFoundError, match="--arch logreg"):
+        run_audit.train("dp_inf", X, y, fits, one, *gens(), 2, arch="logreg")
+    (tmp_path / "dp_settings_logreg.json").write_text('{"steps": 7, "lr": 0.2, "C": 2.0}')
+    p, _, info = run_audit.train("dp", X, y, fits, one, *gens(), 2, eps=3.0, arch="logreg")
+    assert len(p) == 1 and info["steps"] == 7
+    assert info["z"] == pytest.approx(dp.noise_multiplier(3.0, 7, 2))
+    assert run_audit.train("dp", X, y, fits, sizes, *gens(), 2, eps=3.0)[2]["steps"] == 3
+
+
+def test_both_models_are_scored_on_the_same_patients():
+    c = cohorts.load("synthetic")
+    fits, tests = utility.make_splits(c, 2)
+    a, b = (utility.score(c, utility.arm_probs(c, "fedavg", None, fits, 1, arch=k), tests) for k in ("mlp", "logreg"))
+    assert (a[["split", "outcome", "n_positive"]] == b[["split", "outcome", "n_positive"]]).all().all()
+    assert not np.allclose(a.auroc, b.auroc)
+
+
+# --- the stronger partner attack ------------------------------------------
+
+@pytest.mark.parametrize("arch", ["mlp", "logreg"])
+def test_alignment_matches_autograd(arch):
+    g = torch.Generator().manual_seed(0)
+    sizes = engine.layer_sizes(arch, 17, 3)
+    params, target = engine.init_params(2, sizes, g), engine.init_params(2, sizes, g)
+    X, y = torch.randn(5, 17, generator=g), torch.randint(0, 3, (5,), generator=g)
+    got, = engine.alignment(params, X, y, [target])
+    for m in range(2):
+        for i in range(5):
+            leaves = [t[m:m + 1].clone().requires_grad_(True) for layer in params for t in layer]
+            out = engine.forward(list(zip(leaves[0::2], leaves[1::2])), X[None, i:i + 1])
+            torch.nn.functional.cross_entropy(out[0], y[i:i + 1]).backward()
+            grad = torch.cat([t.grad.flatten() for t in leaves])
+            want = grad @ torch.cat([t[m].flatten() for layer in target for t in layer]) / grad.norm()
+            assert float(got[m, i]) == pytest.approx(float(want), abs=1e-5)
+
+
+@pytest.mark.parametrize("kind", ["fedavg", "dp"])
+def test_watching_changes_nothing_and_shows_the_true_parts(kind):
+    X, y, site, fits, sizes = _toy()
+    seen = []
+
+    def run(watch=None):
+        gens = torch.Generator().manual_seed(1), torch.Generator().manual_seed(2)
+        if kind == "fedavg":
+            return engine.train_fedavg(X, y, fits, sizes, *gens, rounds=2, watch=watch)[0]
+        return engine.train_dp(X, y, fits, sizes, *gens, steps=5, lr=1.0, C=1.0, z=2.0, watch=watch)[0]
+
+    plain, watched = run(), run(lambda model, parts: seen.append((model, parts)))
+    for p, q in zip(plain, watched):
+        assert torch.equal(p[0], q[0]) and torch.equal(p[1], q[1])
+    # the parts of the last round, added to the model before it, give the final model
+    model, parts = seen[-1]
+    scale = 1.0 if kind == "fedavg" else -1.0 / 20
+    total = partner.others(parts + [None], len(parts))       # leave out nobody
+    for before, step, after in zip(model, total, watched):
+        torch.testing.assert_close(before[0] + scale * step[0], after[0], atol=1e-5, rtol=1e-4)
+
+
+def test_partner_subtracts_only_its_own_part():
+    part = lambda v: [(torch.full((1, 2, 2), v), torch.full((1, 1, 2), v))]  # noqa: E731
+    W, b = partner.others([part(1.0), part(10.0), part(100.0)], 1)[0]
+    assert (W == 101.0).all() and (b == 101.0).all()
 
 
 # --- preprocessing ---------------------------------------------------------

@@ -3,8 +3,13 @@
 Deadlines (Anywhere on Earth): abstract 31 January 2027, paper 7 February 2027.
 
 **Status: code written and rehearsed on invented patients. No final run yet.**
-Merging this file locks the plan. The final runs start only after that, and
-after a clinician has confirmed the ranges in `audit/cohorts.py`.
+Merging this file locks the plan. The final runs start only after that.
+
+The ranges in `audit/cohorts.py` were set by hand and then checked against
+published studies of other patients ([RANGES.md](RANGES.md)). **No clinician has
+reviewed them.** Alkaline phosphatase is the least certain: published ranges are
+47–2264 and 70–4615, ours is 300–6000. On invented patients, replacing our ranges
+with published ones changed the results little.
 
 ## The story
 
@@ -53,6 +58,44 @@ number of tests and the Holm correction are unchanged.
   before any noise was added. So T3 cannot show that the noise alone protects.
   Only the noise gives a guarantee, whatever its share of the measured drop.
 
+## Amendment 2, 25 December 2026
+
+Also made **before any final run**. It adds two results beside the main tests and
+changes none of them.
+
+- **Federated logistic regression is shown next to the network**
+  (`audit/second_model.py`). The pilot on the real patients prompted this.
+  Without noise, logistic regression predicted transplant slightly better there
+  (AUROC 0.757 against 0.723) but exposed those patients more (0.828 against
+  0.716, uncorrected). Readers will ask why we use a network.
+- **The main tests are about the network, whatever this shows.** If logistic
+  regression turns out better or safer, the paper says so.
+- **The comparison to quote for ordinary training** is logistic regression after
+  12 rounds against the network after 2, as it would be deployed. After 2 rounds
+  logistic regression is hardly trained (transplant AUROC 0.51 on invented
+  patients, 0.67 after 12). Both rows are shown.
+- **T5 gets a check.** T5 treats patients as independent, but they share the same
+  40 random cohorts at each level, so its p-value is somewhat too small. Beside it
+  we report every cohort's average, and an interval for the same difference that
+  resamples both patients and cohorts (`audit/rarity.py`). **If that interval
+  includes zero, the paper says that T5 rests on treating patients as independent.**
+
+## Amendment 3, 25 December 2026
+
+Made after a review of the code and also **before any final run**. **The five main
+tests, their calculation and the Holm correction are unchanged.**
+
+- **The clinical ranges** no longer wait for a clinician. They were checked against
+  published studies instead, and the plan says openly that no clinician was
+  involved.
+- **A stronger attack is reported beside T2 and T3** (`audit/partner.py`). A partner
+  hospital can subtract its own part from every round's total and study what the
+  others sent. On invented patients this raised the exposure of transplant patients
+  from 0.70 to 0.73 without protection, and from 0.58 to 0.60 with it. We chose this
+  attack from three candidates because it was the strongest on invented patients.
+- **ε is now defined** (rule 3), and the claim of T4 is worded more carefully.
+- **One key serves one training.** The code now refuses to use a key twice.
+
 ## Main tests
 
 Coded in `audit/primary.py`. One-sided, Holm correction across the five, a claim
@@ -80,9 +123,16 @@ random forest. Choosing it that way favours the hospital's own model.
   pays" from the title and abstract.
 - T5 fails: we limit the claim to PBC.
 
+**What T4 can and cannot show.** That less noise is needed with encryption is
+arithmetic: without it, the same guarantee takes √3 = 1.7 times more noise. T4
+measures what this is worth in accuracy for the rarest patients. Any secure way of
+adding up the updates would give the same benefit, not only CKKS.
+
 Reported beside them, not part of the decision:
 
 - ε = 1 and 8; noise-free training; 12 rounds
+- **the stronger partner attack**, with the highest exposure that the guarantee
+  allows any attack
 - **where the drop in T3 comes from**: how much from the training method and how
   much from the noise, with intervals (`audit/drop.py`)
 - the federated model against each of the five own models separately
@@ -92,6 +142,9 @@ Reported beside them, not part of the decision:
   federated model", not "gains from contributing"
 - small against large hospitals, a trend so far (`audit/retest.py`)
 - all four real hospitals: exposure with and without noise
+- **federated logistic regression next to the network**: accuracy and exposure per
+  outcome, with intervals (`audit/second_model.py`)
+- **T5 per random cohort**, with an interval that resamples patients and cohorts
 - TabPFN, the Mayo score, a larger bias correction, the raw uncorrected numbers
 
 ## Rules fixed in advance
@@ -102,15 +155,22 @@ Reported beside them, not part of the decision:
 2. **Settings** for noisy training were chosen on invented patients
    (`audit/practice.py`), separately with and without encryption. Both came out
    the same: 100 steps, learning rate 0.3, clipping 0.5
-   (`audit/dp_settings.json`).
+   (`audit/dp_settings.json`). Logistic regression has its own, chosen by the same
+   rule: 200 steps, learning rate 0.3, clipping 2.0
+   (`audit/dp_settings_logreg.json`). Several other settings did almost as well.
 3. **ε is stated for a partner hospital**, which knows its own part of the noise,
    at δ = 0.0001. "Without encryption" means the same ε against the server,
-   which would then see each hospital's update by itself.
+   which would then see each hospital's update by itself. ε compares training with
+   a patient against training with that patient's record blanked out. If the record
+   is swapped for another patient's instead, ε = 3 becomes 6.9 for the same noise.
+   The paper gives both. ε = 3 also needs everyone to follow the protocol: a server
+   that passes off one hospital's update as the total would leave ε = 5.8.
 4. **Plain federated training runs 2 rounds**, the median early-stopped round of
    the existing experiments.
 5. **The attack** is LiRA over 2,048 models with a correction for models that
-   share patients (arXiv:2605.25819). It attacks what a partner hospital really
-   holds: every round's model.
+   share patients (arXiv:2605.25819). It attacks every round's model. This is not
+   the most a partner hospital could learn. The stronger attack is reported beside
+   it, and only the ε guarantee covers every attack.
 6. The audit trains many models in plain arithmetic. `tests/test_locks.py` checks
    that the encrypted protocol trains the same model.
 
@@ -165,10 +225,46 @@ Also seen:
 - Using the model without joining was again as good as joining for a 15-patient
   hospital (difference 0.000).
 
+## Third rehearsal, with Amendment 2, 25 December 2026
+
+All 28 steps ran without errors on the same invented patients. **The five main
+tests gave exactly the same numbers as in the second rehearsal.**
+
+Transplant patients, invented:
+
+| Training | AUROC, network | AUROC, logistic | Exposure, network | Exposure, logistic |
+|---|---|---|---|---|
+| Ordinary, 2 against 12 rounds | 0.636 | 0.669 | 0.702 | 0.714 |
+| Protected, no noise | 0.695 | 0.659 | 0.619 | 0.733 |
+| Protected, ε = 3 | 0.687 | 0.605 | 0.582 | 0.605 |
+
+No difference in AUROC was clear: every interval includes zero. With protected
+training the network exposed these patients less. This checks the code and does
+not predict the result on real patients.
+
+The check beside T5 was added afterwards, and the five steps that depend on it were
+run again. All earlier results stayed exactly the same. T5's difference is +0.144,
+with an interval of 0.132 to 0.154 when patients and cohorts are both resampled.
+For untrained models it is 0.000 (-0.003 to 0.004).
+
+## Fourth rehearsal, with Amendment 3, 25 December 2026
+
+The whole script ran once more on the combined code, without errors, in about 20
+minutes. **The five main tests again gave exactly the same numbers.** The stronger
+partner attack, on invented transplant patients:
+
+| | No protection | ε = 3 | Drop |
+|---|---|---|---|
+| Main attack | 0.702 | 0.582 | 0.120 |
+| Stronger partner attack | 0.731 | 0.597 | 0.134 |
+
+The stronger attack found more, and the protection still worked against it. The
+guarantee at ε = 3 allows no attack to get above 0.876.
+
 ## Final runs
 
 ```bash
-bash audit/run_all.sh                                 # PBC and heart, about 30 minutes
+bash audit/run_all.sh                                 # PBC and heart, about 45 minutes
 python -m audit.baselines --cohort pbc --tabpfn --splits 20    # own environment, see requirements-audit.txt
 ```
 
@@ -190,4 +286,8 @@ python -m audit.baselines --cohort pbc --tabpfn --splits 20    # own environment
 - Transplant is a treatment decision that ends follow-up.
 - The model does not beat the 1989 Mayo score. The paper is about privacy.
 - All hospitals must be online, and everyone is assumed to follow the protocol.
+- No clinician has reviewed the clinical ranges.
+- OpenFHE protects the key shares with noise of a fixed size. Its developers call
+  that enough for a limited number of openings, not a proof. We use a new key for
+  every training (100 openings). Logistic regression, with 200 steps, would need two.
 - Protected training sends about 31 MB per hospital, against 4 MB before.
