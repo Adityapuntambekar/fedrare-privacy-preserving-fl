@@ -12,8 +12,6 @@ data.
 Arms:
   fedavg    FedRare's protocol, 2 rounds: the median early-stopped round in
             results/attacks/early_stopping.csv, so what would be deployed
-            (logistic regression learns more slowly: its rounds were chosen on
-            invented patients, see dp_settings.json)
   fedavg12  the full 12-round budget, i.e. without early stopping
   dp        DP training, (eps, delta) as faced by a PARTICIPATING hospital
   dp_open   the same guarantee WITHOUT encryption: every hospital must hide from
@@ -26,8 +24,7 @@ Arms:
 Examples:
   python -m audit.run_audit --cohort pbc --arm fedavg
   python -m audit.run_audit --cohort pbc --arm dp --eps 8
-The same with a simpler model, logistic regression:
-  python -m audit.run_audit --cohort pbc --arm dp --eps 3 --arch logreg
+  python -m audit.run_audit --cohort pbc --arm fedavg --arch logreg    (logistic regression)
 Pool-size runs for the bias correction (same training size, two pool sizes):
   python -m audit.run_audit --cohort pbc --arm fedavg --fit-frac 0.25 --pool-frac 1
   python -m audit.run_audit --cohort pbc --arm fedavg --fit-frac 0.25 --pool-frac 0.5
@@ -53,14 +50,18 @@ NOISY = ("dp", "dp_open")
 ROUNDS = {"fedavg": 2, "fedavg12": 12}
 
 
+def settings_file(arch="mlp"):
+    """Every kind of model has its own settings; the network's are in dp_settings.json."""
+    return SETTINGS if arch == "mlp" else SETTINGS.replace(".json", f"_{arch}.json")
+
+
 def dp_settings(arch="mlp"):
-    """Chosen on invented patients, separately for the network and for logistic regression."""
-    if not os.path.exists(SETTINGS):
-        raise FileNotFoundError("audit/dp_settings.json is missing. Choose the DP hyperparameters on "
-                                "synthetic patients first: python -m audit.utility --tune")
-    with open(SETTINGS) as f:
-        s = json.load(f)
-    return s if arch == "mlp" else s[arch]
+    path = settings_file(arch)
+    if not os.path.exists(path):
+        raise FileNotFoundError(f"audit/{os.path.basename(path)} is missing. Choose the DP hyperparameters on "
+                                f"synthetic patients first: python -m audit.utility --tune --arch {arch}")
+    with open(path) as f:
+        return json.load(f)
 
 
 def tag(cohort, arm, eps=None, arch="mlp", fit_frac=0.5, pool_frac=1.0):
@@ -74,13 +75,13 @@ def tag(cohort, arm, eps=None, arch="mlp", fit_frac=0.5, pool_frac=1.0):
     return t
 
 
-def train(arm, X, y, fits, sizes, gen, init_gen, K, eps=None, site=None, shared_init=False, arch="mlp", watch=None):
-    """One batch of models for any arm. Returns (params, scores, info)."""
+def train(arm, X, y, fits, sizes, gen, init_gen, K, eps=None, site=None, shared_init=False, arch="mlp",
+          watch=None):
+    """One batch of models for any arm. Returns (params, scores, info). `watch`: see engine.train_fedavg."""
     if arm in ROUNDS:
-        rounds = ROUNDS[arm] if arch == "mlp" else dp_settings(arch)["fedavg_rounds"]
-        p, s = engine.train_fedavg(X, y, fits, sizes, gen, init_gen, rounds=rounds,
+        p, s = engine.train_fedavg(X, y, fits, sizes, gen, init_gen, rounds=ROUNDS[arm],
                                    shared_init=shared_init, site=site, watch=watch)
-        return p, s, {"rounds": rounds}
+        return p, s, {"rounds": ROUNDS[arm]}
     if arm == "null":
         p = engine.init_params(fits[0].shape[0], sizes, init_gen, shared_init)
         return p, {"final": engine.margin(engine.logits_all(p, X), y)}, {}

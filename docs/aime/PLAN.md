@@ -60,7 +60,29 @@ number of tests and the Holm correction are unchanged.
 
 ## Amendment 2, 25 December 2026
 
-Made after a review of the code and **before any final run**. **The five main
+Also made **before any final run**. It adds two results beside the main tests and
+changes none of them.
+
+- **Federated logistic regression is shown next to the network**
+  (`audit/second_model.py`). The pilot on the real patients prompted this.
+  Without noise, logistic regression predicted transplant slightly better there
+  (AUROC 0.757 against 0.723) but exposed those patients more (0.828 against
+  0.716, uncorrected). Readers will ask why we use a network.
+- **The main tests are about the network, whatever this shows.** If logistic
+  regression turns out better or safer, the paper says so.
+- **The comparison to quote for ordinary training** is logistic regression after
+  12 rounds against the network after 2, as it would be deployed. After 2 rounds
+  logistic regression is hardly trained (transplant AUROC 0.51 on invented
+  patients, 0.67 after 12). Both rows are shown.
+- **T5 gets a check.** T5 treats patients as independent, but they share the same
+  40 random cohorts at each level, so its p-value is somewhat too small. Beside it
+  we report every cohort's average, and an interval for the same difference that
+  resamples both patients and cohorts (`audit/rarity.py`). **If that interval
+  includes zero, the paper says that T5 rests on treating patients as independent.**
+
+## Amendment 3, 25 December 2026
+
+Made after a review of the code and also **before any final run**. **The five main
 tests, their calculation and the Holm correction are unchanged.**
 
 - **The clinical ranges** no longer wait for a clinician. They were checked against
@@ -71,14 +93,6 @@ tests, their calculation and the Holm correction are unchanged.**
   others sent. On invented patients this raised the exposure of transplant patients
   from 0.70 to 0.73 without protection, and from 0.58 to 0.60 with it. We chose this
   attack from three candidates because it was the strongest on invented patients.
-- **A simpler model is reported beside the network**: logistic regression, trained
-  the same way (`--arch logreg`). In the pilot it predicted transplant better than
-  the network (0.757 against 0.723) and exposed those patients more (0.828 against
-  0.716, before the correction for shared patients). Its settings and its number of
-  rounds (12) were chosen on invented patients. Its protected training takes 200
-  steps, so a real run would need a second key.
-- **T5 is also reported with one number per random cohort.** Its patients share the
-  same 40 cohorts a level, so the test over patients is a little too sure of itself.
 - **ε is now defined** (rule 3), and the claim of T4 is worded more carefully.
 - **One key serves one training.** The code now refuses to use a key twice.
 
@@ -107,8 +121,7 @@ random forest. Choosing it that way favours the hospital's own model.
   short paper on the method.
 - T4 fails: we report the difference and its interval, and drop "encryption
   pays" from the title and abstract.
-- T5 fails: we limit the claim to PBC. If T5 holds but the result per random cohort
-  does not (p ≥ 0.05), we call it a sign and not a finding.
+- T5 fails: we limit the claim to PBC.
 
 **What T4 can and cannot show.** That less noise is needed with encryption is
 arithmetic: without it, the same guarantee takes √3 = 1.7 times more noise. T4
@@ -120,9 +133,6 @@ Reported beside them, not part of the decision:
 - ε = 1 and 8; noise-free training; 12 rounds
 - **the stronger partner attack**, with the highest exposure that the guarantee
   allows any attack
-- **logistic regression instead of the network**: exposure, protection and accuracy.
-  If it does better, we say so and give the reason for the network, or drop it
-- T5 with one number per random cohort
 - **where the drop in T3 comes from**: how much from the training method and how
   much from the noise, with intervals (`audit/drop.py`)
 - the federated model against each of the five own models separately
@@ -132,6 +142,9 @@ Reported beside them, not part of the decision:
   federated model", not "gains from contributing"
 - small against large hospitals, a trend so far (`audit/retest.py`)
 - all four real hospitals: exposure with and without noise
+- **federated logistic regression next to the network**: accuracy and exposure per
+  outcome, with intervals (`audit/second_model.py`)
+- **T5 per random cohort**, with an interval that resamples patients and cohorts
 - TabPFN, the Mayo score, a larger bias correction, the raw uncorrected numbers
 
 ## Rules fixed in advance
@@ -142,7 +155,9 @@ Reported beside them, not part of the decision:
 2. **Settings** for noisy training were chosen on invented patients
    (`audit/practice.py`), separately with and without encryption. Both came out
    the same: 100 steps, learning rate 0.3, clipping 0.5
-   (`audit/dp_settings.json`).
+   (`audit/dp_settings.json`). Logistic regression has its own, chosen by the same
+   rule: 200 steps, learning rate 0.3, clipping 2.0
+   (`audit/dp_settings_logreg.json`). Several other settings did almost as well.
 3. **ε is stated for a partner hospital**, which knows its own part of the noise,
    at δ = 0.0001. "Without encryption" means the same ε against the server,
    which would then see each hospital's update by itself. ε compares training with
@@ -212,26 +227,39 @@ Also seen:
 
 ## Third rehearsal, with Amendment 2, 25 December 2026
 
-All steps ran without errors in 22 minutes on two cores. **The five main tests gave
-exactly the numbers of the second rehearsal**, so the new code changed nothing in
-them. The new side results, on invented patients:
+All 28 steps ran without errors on the same invented patients. **The five main
+tests gave exactly the same numbers as in the second rehearsal.**
 
-| Exposure of transplant patients | No protection | ε = 3 | Drop |
+Transplant patients, invented:
+
+| Training | AUROC, network | AUROC, logistic | Exposure, network | Exposure, logistic |
+|---|---|---|---|---|
+| Ordinary, 2 against 12 rounds | 0.636 | 0.669 | 0.702 | 0.714 |
+| Protected, no noise | 0.695 | 0.659 | 0.619 | 0.733 |
+| Protected, ε = 3 | 0.687 | 0.605 | 0.582 | 0.605 |
+
+No difference in AUROC was clear: every interval includes zero. With protected
+training the network exposed these patients less. This checks the code and does
+not predict the result on real patients.
+
+The check beside T5 was added afterwards, and the five steps that depend on it were
+run again. All earlier results stayed exactly the same. T5's difference is +0.144,
+with an interval of 0.132 to 0.154 when patients and cohorts are both resampled.
+For untrained models it is 0.000 (-0.003 to 0.004).
+
+## Fourth rehearsal, with Amendment 3, 25 December 2026
+
+The whole script ran once more on the combined code, without errors, in about 20
+minutes. **The five main tests again gave exactly the same numbers.** The stronger
+partner attack, on invented transplant patients:
+
+| | No protection | ε = 3 | Drop |
 |---|---|---|---|
 | Main attack | 0.702 | 0.582 | 0.120 |
 | Stronger partner attack | 0.731 | 0.597 | 0.134 |
-| Main attack, logistic regression | 0.714 | 0.605 | 0.109 |
 
-- The stronger attack found more, and the protection still worked against it. No
-  attack can get above 0.876 at ε = 3 under the guarantee.
-- T5 with one number per random cohort: +0.138 (95% CI 0.129 to 0.146), against
-  +0.144 per patient. The two agree.
-- Logistic regression predicted as well as the network without noise (transplant
-  0.669 against 0.636, p = 0.41). With noise it lost more on transplant (0.605
-  against 0.687, p = 0.09).
-- The first try gave logistic regression only the network's 2 rounds, which left it
-  untrained (transplant 0.51). We then chose its rounds on invented patients and
-  repeated the steps for it. The table shows the repeat.
+The stronger attack found more, and the protection still worked against it. The
+guarantee at ε = 3 allows no attack to get above 0.876.
 
 ## Final runs
 
@@ -261,5 +289,5 @@ python -m audit.baselines --cohort pbc --tabpfn --splits 20    # own environment
 - No clinician has reviewed the clinical ranges.
 - OpenFHE protects the key shares with noise of a fixed size. Its developers call
   that enough for a limited number of openings, not a proof. We use a new key for
-  every training (100 openings).
+  every training (100 openings). Logistic regression, with 200 steps, would need two.
 - Protected training sends about 31 MB per hospital, against 4 MB before.

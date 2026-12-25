@@ -21,13 +21,15 @@ Design
              correction, averaged per patient over the draws that hold them.
 Pre-specified comparison (T5): patients with heart disease, 5% against 50%,
 paired by patient, one-sided Wilcoxon.
-Reported beside it: the same difference with the random cohort as the unit
-(Welch's t-test). Patients share the same draws, so the test over patients is a
-little too sure of itself; this one is not.
+
+Beside T5, not part of the decision: T5 treats patients as independent, but they
+share the same random cohorts, so its p-value is somewhat too small. The check
+`by_cohort` gives the average of every cohort, and an interval for the same
+difference that resamples the patients AND the cohorts.
 
   python -m audit.rarity --cohort synthetic --draws 2 --models 64     (a check)
   python -m audit.rarity --cohort heart
-Output: results/audit/rarity_<cohort>{,_summary,_draws}.csv
+Output: results/audit/rarity_<cohort>{,_summary,_cohorts,_check}.csv
 """
 
 import argparse
@@ -37,7 +39,7 @@ import time
 import numpy as np
 import pandas as pd
 import torch
-from scipy.stats import ttest_ind, wilcoxon
+from scipy.stats import wilcoxon
 
 from audit import cohorts, engine, stats
 from audit.analyse import in_out_stats
@@ -100,13 +102,34 @@ def paired(per, a=0.05, b=0.50):
     return d, float(wilcoxon(d, alternative="greater").pvalue)
 
 
-def by_cohort(draws, a=0.05, b=0.50):
-    """The same difference with one number per random cohort: (difference, one-sided p, 95% interval)."""
-    v = draws[draws.group == "thinned"].groupby(["level", "draw"]).auc.mean()
-    r = ttest_ind(v[a], v[b], equal_var=False)
-    lo, hi = r.confidence_interval(0.95)
-    p = ttest_ind(v[a], v[b], equal_var=False, alternative="greater").pvalue
-    return float(v[a].mean() - v[b].mean()), float(p), (float(lo), float(hi))
+def by_cohort(long, a=0.05, b=0.50, n_boot=5000, seed=0):
+    """(per-cohort averages, check) for the rare group. long: one row per level, draw and patient.
+
+    The difference is the one of `paired`: each patient's average over the cohorts
+    that hold them, at level a minus level b, averaged over patients seen at both.
+    The bootstrap draws patients and, separately at each level, cohorts."""
+    q = long[long.group == "thinned"]
+    each = q.groupby(["level", "draw"], as_index=False).agg(patients=("patient", "size"), auc=("auc", "mean"))
+    A, B = (q[q.level == v].pivot(index="patient", columns="draw", values="auc") for v in (a, b))
+    both = A.index.intersection(B.index)
+    A, B = A.loc[both].to_numpy(), B.loc[both].to_numpy()
+
+    def average(M, w):  # per patient, over cohorts drawn w times; NaN if none of theirs was drawn
+        n = (~np.isnan(M)) @ w
+        return np.divide(np.nan_to_num(M) @ w, n, out=np.full(len(M), np.nan), where=n > 0)
+
+    one, rng, boot = [np.ones(M.shape[1]) for M in (A, B)], np.random.default_rng(seed), []
+    for _ in range(n_boot):
+        wa, wb = (rng.multinomial(len(o), o / len(o)).astype(float) for o in one)
+        d = (average(A, wa) - average(B, wb))[rng.integers(0, len(both), len(both))]
+        boot.append(np.nanmean(d))
+    lo, hi = np.percentile(boot, [2.5, 97.5])
+    ca, cb = (each[each.level == v].auc for v in (a, b))
+    return each, {"difference": float(np.mean(average(A, one[0]) - average(B, one[1]))), "ci_low": lo, "ci_high": hi,
+                  "patients": len(both), "cohorts_per_level": A.shape[1],
+                  # half of them if rarity does nothing. (Comparing with the HIGHEST cohort at b would
+                  # mislead: cohorts at a hold fewer rare patients, so their averages scatter more.)
+                  "cohorts_at_a_above_average_at_b": int((ca > cb.mean()).sum())}
 
 
 def main():
@@ -134,8 +157,8 @@ def main():
             rows.append(pd.DataFrame({"level": level, "draw": d, "patient": c.pid[idx],
                                       "group": np.where(rare[idx], "thinned", "others"), "auc": auc}))
         print(f"[rarity] {level:.0%} done, {time.time() - t0:.0f}s", flush=True)
-    draws = pd.concat(rows)
-    per = draws.groupby(["level", "group", "patient"], as_index=False).auc.mean()
+    long = pd.concat(rows)
+    per = long.groupby(["level", "group", "patient"], as_index=False).auc.mean()
     out = []
     for (level, group), q in per.groupby(["level", "group"]):
         lo, hi = stats.bootstrap_mean_ci(q.auc)
@@ -145,14 +168,15 @@ def main():
     name = f"rarity_{a.cohort}" + ("" if a.arm == "fedavg" else f"_{a.arm}")
     per.to_csv(os.path.join(OUT, name + ".csv"), index=False)
     s.to_csv(os.path.join(OUT, name + "_summary.csv"), index=False)
-    draws.groupby(["level", "draw", "group"], as_index=False).auc.mean().to_csv(
-        os.path.join(OUT, name + "_draws.csv"), index=False)
     print(s.round(3).to_string(index=False))
     d, p = paired(per)
     print(f"[rarity] thinned group, 5% minus 50%: {d.mean():+.3f} over {len(d)} patients, one-sided p = {p:.3g}")
-    d, p, (lo, hi) = by_cohort(draws)
-    print(f"[rarity] the same per random cohort: {d:+.3f} [{lo:+.3f}, {hi:+.3f}] over {a.draws} cohorts a level, "
-          f"one-sided p = {p:.3g}")
+    each, check = by_cohort(long)
+    each.to_csv(os.path.join(OUT, name + "_cohorts.csv"), index=False)
+    pd.DataFrame([check]).to_csv(os.path.join(OUT, name + "_check.csv"), index=False)
+    print(f"[rarity] resampling patients and cohorts: {check['difference']:+.3f} "
+          f"[{check['ci_low']:+.3f}, {check['ci_high']:+.3f}]; {check['cohorts_at_a_above_average_at_b']} of "
+          f"{check['cohorts_per_level']} cohorts at 5% lie above the average at 50%")
 
 
 if __name__ == "__main__":

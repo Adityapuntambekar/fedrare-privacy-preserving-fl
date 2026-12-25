@@ -13,8 +13,9 @@ that class. An F1 near zero without privacy cannot show what privacy costs.
 
   python -m audit.utility --tune           # once, on SYNTHETIC patients only
   python -m audit.utility --cohort pbc
-  python -m audit.utility --cohort pbc --arch logreg     # a simpler model, reported beside the main tests
-Outputs: audit/dp_settings.json (tune);
+With --arch logreg both commands do the same for federated logistic regression,
+with its own settings and its own output files (names ending in _logreg).
+Outputs: audit/dp_settings{,_logreg}.json (tune);
          results/audit/utility_<cohort>{,_logreg}{,_summary}.csv
 """
 
@@ -30,12 +31,11 @@ from sklearn.metrics import average_precision_score, roc_auc_score
 from sklearn.model_selection import train_test_split
 
 from audit import cohorts, dp, engine, stats
-from audit.run_audit import OUT, SETTINGS, train
+from audit.run_audit import OUT, settings_file, train
 
 TEST_SIZE = 0.2
 RATIO = TEST_SIZE / (1 - TEST_SIZE)          # n_test / n_train for the corrected test
 TUNE_EPS = 3.0
-ROUND_GRID = [2, 4, 8, 12, 20, 30, 50]        # plain federated training of the simpler model
 GRID = {"steps": [20, 50, 100, 200], "lr": [0.3, 1.0, 3.0], "C": [0.5, 1.0, 2.0]}
 PRACTICE = ["synthetic-1", "synthetic-2", "synthetic-3"]     # three invented cohorts, so no single one decides
 
@@ -102,27 +102,16 @@ def score(c, probs, tests):
 def tune(splits, seeds, chunk, arch="mlp"):
     """Each arm gets its own best settings, so neither is favoured."""
     data = [(c, *make_splits(c, splits)) for c in map(cohorts.load, PRACTICE)]
-    if arch != "mlp":                            # added to the network's settings, which stay as they are
-        best, grid = tune_arm(data, "dp", seeds, chunk, arch)
-        rounds = tune_rounds(data, seeds, chunk, arch)
-        with open(SETTINGS) as f:
-            s = json.load(f)
-        s[arch] = {k: best[k] for k in ("steps", "lr", "C")} | {
-            "fedavg_rounds": max(rounds, key=lambda r: r["macro_auroc"])["rounds"], "round_grid": rounds, "grid": grid}
-        with open(SETTINGS, "w") as f:
-            json.dump(s, f, indent=2)
-        print(f"[tune] added {arch} to {SETTINGS}: {best}")
-        return
     best, grids = {}, {}
     for arm in ("dp", "dp_open"):
-        best[arm], grids[arm] = tune_arm(data, arm, seeds, chunk)
+        best[arm], grids[arm] = tune_arm(data, arm, seeds, chunk, arch)
     keep = ("steps", "lr", "C")
-    with open(SETTINGS, "w") as f:
+    with open(settings_file(arch), "w") as f:
         json.dump({k: best["dp"][k] for k in keep} |
                   {"without_encryption": {k: best["dp_open"][k] for k in keep},
                    "chosen_on": "invented patients (audit/practice.py): " + ", ".join(PRACTICE), "eps_when_tuning": TUNE_EPS,
                    "rule": "highest macro one-vs-rest AUROC, separately for each arm", "grid": grids}, f, indent=2)
-    print(f"[tune] wrote {SETTINGS}: {best}")
+    print(f"[tune] wrote {settings_file(arch)}: {best}")
 
 
 def tune_arm(data, arm, seeds, chunk, arch="mlp"):
@@ -134,18 +123,6 @@ def tune_arm(data, arm, seeds, chunk, arch="mlp"):
         res.append({**s, "macro_auroc": round(float(auc), 4)})
         print(f"[tune] {arm} {res[-1]}", flush=True)
     return max(res, key=lambda r: r["macro_auroc"]), res
-
-
-def tune_rounds(data, seeds, chunk, arch):
-    res = []
-    for n in ROUND_GRID:
-        def fn(X, y, f, sizes, gen, init_gen, n=n):
-            return engine.train_fedavg(X, y, f, sizes, gen, init_gen, rounds=n)[0]
-        auc = np.mean([score(c, predict(c, fits, seeds, 0, chunk, fn, arch), tests).groupby("outcome").auroc.mean().mean()
-                       for c, fits, tests in data])
-        res.append({"rounds": n, "macro_auroc": round(float(auc), 4)})
-        print(f"[tune] fedavg {res[-1]}", flush=True)
-    return res
 
 
 def main():
@@ -170,9 +147,10 @@ def main():
     fits, tests = make_splits(c, a.splits or 100)
     parts = []
     arms = [("fedavg", None), ("dp_inf", None)] + [(k, e) for k in ("dp", "dp_open") for e in a.eps]
-    if a.arch != "mlp":
-        arms = [("fedavg", None), ("dp", TUNE_EPS)]
-    out_name = f"utility_{c.name}" + ("" if a.arch == "mlp" else f"_{a.arch}")
+    name = c.name
+    if a.arch != "mlp":  # a simpler model may need more than the network's 2 rounds, so show both
+        arms.insert(1, ("fedavg12", None))
+        name += f"_{a.arch}"
     for arm, eps in arms:
         d = score(c, arm_probs(c, arm, eps, fits, a.seeds or 5, chunk=a.chunk, arch=a.arch), tests)
         parts.append(d.assign(arm=arm if eps is None else f"{arm}_eps{eps:g}"))
@@ -180,7 +158,7 @@ def main():
               ", ".join(f"{o}={v:.3f}" for o, v in d.groupby("outcome").auroc.mean().items()), flush=True)
     r = pd.concat(parts, ignore_index=True)
     os.makedirs(OUT, exist_ok=True)
-    r.to_csv(os.path.join(OUT, out_name + ".csv"), index=False)
+    r.to_csv(os.path.join(OUT, f"utility_{name}.csv"), index=False)
 
     rows = []
     for metric in ["auroc", "avg_precision"]:
@@ -197,17 +175,8 @@ def main():
                              "share_of_signal_lost": cost["mean"] / (w[("fedavg", o)].mean() - 0.5)
                              if metric == "auroc" else np.nan})
     s = pd.DataFrame(rows)
-    s.to_csv(os.path.join(OUT, out_name + "_summary.csv"), index=False)
+    s.to_csv(os.path.join(OUT, f"utility_{name}_summary.csv"), index=False)
     print(s.round(3).to_string(index=False))
-    network = os.path.join(OUT, f"utility_{c.name}.csv")
-    if a.arch != "mlp" and os.path.exists(network):
-        n = pd.read_csv(network)
-        for arm in r.arm.unique():
-            for o in c.classes:
-                x, y = (d[(d.arm == arm) & (d.outcome == o)].set_index("split").auroc for d in (r, n))
-                t = stats.nadeau_bengio(x - y, RATIO)
-                print(f"[utility] {arm}, {o}: {a.arch} - network = {t['mean']:+.3f} "
-                      f"[{t['ci_low']:+.3f}, {t['ci_high']:+.3f}], p = {t['p']:.3g}")
 
 
 if __name__ == "__main__":
