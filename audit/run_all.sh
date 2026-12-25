@@ -9,6 +9,7 @@ C=pbc; R=heart; FLAG=""
 if [ "${1:-}" = "rehearsal" ]; then C=synthetic; R=synthetic; FLAG="--rehearsal"; fi
 # the settings must have been chosen before, on invented patients
 test -f audit/dp_settings.json || { echo "run: python -m audit.utility --tune"; exit 1; }
+test -f audit/dp_settings_logreg.json || { echo "run: python -m audit.utility --tune --arch logreg"; exit 1; }
 
 for arm in fedavg fedavg12 dp_inf null; do $PY audit.run_audit --cohort $C --arm $arm; done
 for e in 1 3 8; do
@@ -31,4 +32,10 @@ if [ "$C" = pbc ]; then
   $PY audit.analyse heart_fedavg heart_null heart_dp_eps3
   $PY audit.baselines --cohort heart
 fi
+# beside the five tests: federated logistic regression, with its own settings and files
+for arm in fedavg fedavg12 dp_inf null; do $PY audit.run_audit --cohort $C --arm $arm --arch logreg; done
+$PY audit.run_audit --cohort $C --arm dp --eps 3 --arch logreg
+$PY audit.analyse ${C}_{fedavg,fedavg12,dp_inf,null,dp_eps3}_logreg
+$PY audit.utility --cohort $C --arch logreg --eps 3
+$PY audit.second_model --cohort $C
 $PY audit.primary $FLAG

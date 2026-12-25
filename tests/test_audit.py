@@ -15,7 +15,7 @@ from scipy.stats import norm
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from audit import cohorts, dp, engine, stats  # noqa: E402
+from audit import cohorts, dp, engine, run_audit, stats, utility  # noqa: E402
 from hospital_node.model import CirrhosisMLP  # noqa: E402
 
 
@@ -166,6 +166,32 @@ def test_noise_scale_of_the_released_total():
                            steps=1, lr=20.0, C=1e-6, z=2e6)      # gradients negligible, noise sd = 2
     b = engine.init_params(200, sizes, torch.Generator().manual_seed(2))
     assert float((a[0][0] - b[0][0]).std()) == pytest.approx(20.0 / 20 * 2.0, rel=0.05)
+
+
+# --- the second model ------------------------------------------------------
+
+def test_each_model_uses_its_own_settings(tmp_path, monkeypatch):
+    """Logistic regression must never fall back on the network's settings, or change them."""
+    monkeypatch.setattr(run_audit, "SETTINGS", str(tmp_path / "dp_settings.json"))
+    (tmp_path / "dp_settings.json").write_text('{"steps": 3, "lr": 0.1, "C": 1.0}')
+    X, y, site, fits, sizes = _toy()
+    gens = lambda: (torch.Generator().manual_seed(1), torch.Generator().manual_seed(2))  # noqa: E731
+    one = engine.layer_sizes("logreg", 5, 2)
+    with pytest.raises(FileNotFoundError, match="--arch logreg"):
+        run_audit.train("dp_inf", X, y, fits, one, *gens(), 2, arch="logreg")
+    (tmp_path / "dp_settings_logreg.json").write_text('{"steps": 7, "lr": 0.2, "C": 2.0}')
+    p, _, info = run_audit.train("dp", X, y, fits, one, *gens(), 2, eps=3.0, arch="logreg")
+    assert len(p) == 1 and info["steps"] == 7
+    assert info["z"] == pytest.approx(dp.noise_multiplier(3.0, 7, 2))
+    assert run_audit.train("dp", X, y, fits, sizes, *gens(), 2, eps=3.0)[2]["steps"] == 3
+
+
+def test_both_models_are_scored_on_the_same_patients():
+    c = cohorts.load("synthetic")
+    fits, tests = utility.make_splits(c, 2)
+    a, b = (utility.score(c, utility.arm_probs(c, "fedavg", None, fits, 1, arch=k), tests) for k in ("mlp", "logreg"))
+    assert (a[["split", "outcome", "n_positive"]] == b[["split", "outcome", "n_positive"]]).all().all()
+    assert not np.allclose(a.auroc, b.auroc)
 
 
 # --- preprocessing ---------------------------------------------------------
