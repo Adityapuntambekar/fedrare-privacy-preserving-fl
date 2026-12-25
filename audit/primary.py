@@ -7,12 +7,13 @@ is one-sided in the direction of the claim; Holm correction across the five; a
 claim HOLDS if its adjusted p < 0.05.
 
   T1  Joining helps. PBC, hospitals shrunk to 15 patients: AUROC(death) of
-      joining minus local training > 0. Nadeau-Bengio over splits.
+      joining minus the hospital's best own model > 0. Nadeau-Bengio over splits.
   T2  Encryption alone is not enough. PBC, what a partner hospital sees (all
       global models): mean corrected per-patient AUC of transplant patients >
       other patients. Permutation within hospitals.
-  T3  Shared noise fixes it. Same view, transplant patients: AUC under FedAvg >
-      AUC with noise at partner-hospital eps = 3. Paired Wilcoxon over patients.
+  T3  Protected training lowers it. Same view, transplant patients: AUC under
+      FedAvg > AUC with clipping and noise at partner-hospital eps = 3. Paired
+      Wilcoxon over patients. audit/drop.py splits the drop into method and noise.
   T4  Encryption pays for the noise. PBC at eps = 3: AUROC(transplant) with
       encryption (noise shared) > without (every hospital hides on its own).
       Nadeau-Bengio over splits.
@@ -91,8 +92,8 @@ def main():
     if rehearsal:
         COHORT = RARITY = "synthetic"
     rows = [{"test": name, "effect": e, "p": p} for name, (e, p) in
-            [("T1 joining beats local at 15 patients", t1()), ("T2 transplant patients most exposed", t2()),
-             ("T3 shared noise lowers their exposure", t3()), ("T4 encryption saves accuracy on transplant", t4()),
+            [("T1 joining beats the best own model at 15", t1()), ("T2 transplant patients most exposed", t2()),
+             ("T3 protected training lowers exposure", t3()), ("T4 encryption saves accuracy on transplant", t4()),
              ("T5 rarity raises exposure at real hospitals", t5())]]
     r = pd.DataFrame(rows)
     r["p_holm"] = stats.holm(r.p)

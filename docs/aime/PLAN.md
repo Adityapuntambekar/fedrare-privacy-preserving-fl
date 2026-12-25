@@ -13,8 +13,9 @@ is still exposed. **Fix** it with three locks (`locks/`). **Attack again.**
 **Check** at real hospitals.
 
 One sentence: encryption alone leaves the rarest patients exposed to partner
-hospitals; noise shared under a split key protects them, and the encryption is
-what keeps that noise affordable.
+hospitals; protected training (clipping and shared noise) lowers that exposure,
+the noise puts a provable limit on it, and the encryption is what keeps that
+noise affordable.
 
 ## Disclosure: a pilot came first
 
@@ -35,6 +36,23 @@ Decisions that the pilot, or the make-up of the data, changed:
   others. The pilot saw that only at ε = 1. It is now reported beside the main
   tests.
 
+## Amendment 1, 25 December 2026
+
+Made after the plan was merged and **before any final run**. T2, T4, T5, the
+number of tests and the Holm correction are unchanged.
+
+- **T1 is harder to pass.** It compared the federated model only with the same
+  network trained alone. The pilot had also tried two simpler models on the same
+  PBC patients, and both did better than that network at 15 patients: AUROC 0.774
+  (ridge logistic regression) and 0.776 (random forest) against 0.740. The first
+  plan did not mention this. Against them the pilot gain was +0.079 (95% CI
+  -0.003 to 0.160) and +0.077 (0.003 to 0.152), not +0.113.
+- **T3 keeps its comparison and its test; its claim is narrower.** T3 changes the
+  training method and adds noise at the same time. In two checks on invented
+  patients, about two thirds and about 85% of the drop came from the method,
+  before any noise was added. So T3 cannot show that the noise alone protects.
+  Only the noise gives a guarantee, whatever its share of the measured drop.
+
 ## Main tests
 
 Coded in `audit/primary.py`. One-sided, Holm correction across the five, a claim
@@ -42,14 +60,20 @@ holds at adjusted p < 0.05.
 
 | | Claim | Data | Test |
 |---|---|---|---|
-| T1 | A 15-patient hospital does better with the federated model than alone | PBC | Nadeau-Bengio, 50 splits |
+| T1 | A 15-patient hospital does better with the federated model than with the best model it can train alone | PBC | Nadeau-Bengio, 50 splits |
 | T2 | Encryption alone is not enough: transplant patients are the most exposed to partner hospitals | PBC | Permutation within hospitals |
-| T3 | Shared noise (ε = 3) lowers their exposure | PBC | Paired Wilcoxon over the transplant patients |
+| T3 | Protected training (clipping and shared noise, ε = 3) lowers their exposure | PBC | Paired Wilcoxon over the transplant patients |
 | T4 | Encryption pays for the noise: at ε = 3, transplant is predicted better with encryption than without | PBC | Nadeau-Bengio, 100 splits |
 | T5 | It is rarity, not PBC: the same patients are more exposed when their group is 5% than when it is 50% | Three real heart hospitals | Paired Wilcoxon over patients |
 
+In T1, "the best model it can train alone" is the best of five on the test
+patients: the network at 6, 36 and 100 epochs, ridge logistic regression, and a
+random forest. Choosing it that way favours the hospital's own model.
+
 **What we will do with each answer**
 
+- T1 fails: we report the difference and its interval, and do not claim that a
+  15-patient hospital gains over its best own model.
 - T2 or T3 fails: the central claim fails. We say so, and the paper becomes a
   short paper on the method.
 - T4 fails: we report the difference and its interval, and drop "encryption
@@ -59,6 +83,9 @@ holds at adjusted p < 0.05.
 Reported beside them, not part of the decision:
 
 - ε = 1 and 8; noise-free training; 12 rounds
+- **where the drop in T3 comes from**: how much from the training method and how
+  much from the noise, with intervals (`audit/drop.py`)
+- the federated model against each of the five own models separately
 - **what the noise costs**, for every outcome, with intervals
 - **using the model without joining.** A 15-patient hospital may gain just as
   much by only receiving the model. If so, T1 must be worded as "gains from the
