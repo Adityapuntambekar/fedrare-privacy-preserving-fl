@@ -114,7 +114,9 @@ Reported beside them, not part of the decision:
 6. The audit trains many models in plain arithmetic. `tests/test_locks.py` checks
    that the encrypted protocol trains the same model.
 
-## Rehearsal on invented patients, 24 December 2026
+## First rehearsal on invented patients, 24 December 2026
+
+This was before Amendment 1, so T1 is the old, easier test here.
 
 `bash audit/run_all.sh rehearsal` ran every step in 15 minutes on two cores.
 The invented patients have the effects built in, so this checks the code, not
@@ -133,6 +135,35 @@ all of them), and none between 5% and 50%. Using the model without joining was
 as good as joining for a 15-patient hospital (difference 0.000).
 
 **T4 is the test most likely to fail.** Its effect was small in the rehearsal.
+
+## Second rehearsal, with Amendment 1, 25 December 2026
+
+The same script on the same invented patients, now 20 steps with `audit/drop.py`.
+All of them ran without errors.
+
+| Test | Effect | p | Adjusted p | |
+|---|---|---|---|---|
+| T1 | +0.068 AUROC | 0.04 | 0.058 | just missed |
+| T2 | +0.116 exposure | 0.0001 | 0.0003 | holds |
+| T3 | -0.120 exposure | < 0.0001 | < 0.0001 | holds |
+| T4 | +0.014 AUROC | 0.03 | 0.058 | just missed |
+| T5 | +0.144 exposure | < 0.0001 | < 0.0001 | holds |
+
+**The harder T1 also makes T4 harder to pass.** T4 is calculated as before and
+its effect did not change. But the Holm correction ties the five tests together:
+a larger p-value for T1 raises the bar for T4. **T1 and T4 are now the tests most
+likely to fail.** We saw this before any final run and leave the plan as it is.
+Changing it because a rehearsal missed would be tuning it until it passes.
+
+Also seen:
+
+- Of the drop in T3, 69% came from the training method and 31% from the noise.
+- Untrained models again showed no gap between outcomes (0.51 for all of them),
+  and none between 5% and 50%.
+- After correction, no patient's exposure was above the theoretical limit.
+- At ε = 3 no outcome showed a clear loss of accuracy.
+- Using the model without joining was again as good as joining for a 15-patient
+  hospital (difference 0.000).
 
 ## Final runs
 
