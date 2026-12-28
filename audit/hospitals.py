@@ -8,7 +8,7 @@ needs depends on how many hospitals share it. At the same guarantee:
                       needs a full dose, and K doses end up in the model
 The model then carries sqrt(K - 1) times more noise: 1.7 times for 4 hospitals, 4
 times for 17. A rare disease has few patients per hospital, so its network must be
-large. The largest PBC study had 17 centres (Murillo Perez et al., Hepatology 2018).
+large. The international PBC cohort has 17 centres (Murillo Perez et al., Hepatology 2018).
 
 Design
   * The same patients and the same 100 splits as T4. Only the number of hospitals

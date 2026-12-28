@@ -18,8 +18,8 @@ It should, because at the same guarantee
   1.7 times for 4 hospitals, 4 times for 17.
 
 Four hospitals was our own choice for the simulation. A rare disease has few
-patients per hospital, so a real network must be larger. **The largest PBC study
-had 17 centres** (Murillo Perez et al., Hepatology 2018,
+patients per hospital, so a real network must be larger. **The international PBC cohort
+has 17 centres** (Murillo Perez et al., Hepatology 2018,
 https://doi.org/10.1002/hep.29717). That is why the test uses 17, and not a number
 that we picked for its result.
 
