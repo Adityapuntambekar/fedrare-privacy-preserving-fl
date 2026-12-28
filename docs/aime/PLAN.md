@@ -2,8 +2,9 @@
 
 Deadlines (Anywhere on Earth): abstract 31 January 2027, paper 7 February 2027.
 
-**Status: code written and rehearsed on invented patients. No final run yet.**
-Merging this file locks the plan. The final runs start only after that.
+**Status: the final runs were done once, on 28 December 2026, with commit
+`dca384c`. Results: [RESULTS.md](RESULTS.md).** Everything below was fixed before
+them and has not been changed since.
 
 The ranges in `audit/cohorts.py` were set by hand and then checked against
 published studies of other patients ([RANGES.md](RANGES.md)). **No clinician has
