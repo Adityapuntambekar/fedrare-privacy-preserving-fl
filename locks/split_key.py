@@ -25,6 +25,11 @@ What this does and does not give:
   - all hospitals must be online to open a round
   - the server is assumed to follow the protocol (honest but curious). A server
     that forges ciphertexts would need signatures to be caught; not built here
+  - one key serves ONE training. Every opening piece gives away a little about
+    the share behind it. OpenFHE hides that with noise of a fixed size, which its
+    developers call enough for a limited number of openings, "in the hundreds",
+    and not a proof. So a key opens at most MAX_OPENINGS totals and
+    claim() refuses a key folder that has already been used
 
 Write one key folder per hospital:  python -m locks.split_key --hospitals 4
 """
@@ -44,6 +49,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 KEY_DIR = os.path.join(ROOT, "keys", "split")        # keys/ is git-ignored
 SLOTS = 4096
 SCALE_BITS, FIRST_BITS = 50, 60
+MAX_OPENINGS = 128   # per key; one training needs 100
 LIMIT = 200.0        # largest value that may be encrypted (the modulus leaves room for about 500)
 
 
@@ -74,6 +80,7 @@ class HospitalKey:
     share: object
     public: object
     channel: bytes
+    openings: int = 0
 
     def encrypt(self, values):
         v = np.asarray(values, float)
@@ -85,6 +92,9 @@ class HospitalKey:
 
     def open_piece(self, blob, tag):
         """This hospital's sealed opening piece for one ciphertext. `tag` names the round."""
+        if self.openings >= MAX_OPENINGS:
+            raise RuntimeError(f"this key has opened {MAX_OPENINGS} totals; run a new key ceremony")
+        self.openings += 1
         ct = DeserializeCiphertextString(blob, BINARY)
         f = self.cc.MultipartyDecryptLead if self.index == 0 else self.cc.MultipartyDecryptMain
         nonce = secrets.token_bytes(12)
@@ -133,6 +143,8 @@ def save(cc, keys, folder=KEY_DIR):
     for who in ["server"] + [f"hospital_{k.index + 1}" for k in keys]:
         d = os.path.join(folder, who)
         os.makedirs(d, exist_ok=True)
+        if os.path.exists(os.path.join(d, "used")):      # new keys, so not used yet
+            os.remove(os.path.join(d, "used"))
         files = dict(common)
         if who != "server":
             k = keys[int(who.split("_")[1]) - 1]
@@ -156,6 +168,16 @@ def load_hospital(hospital_id, folder=KEY_DIR):
     cc = enable(DeserializeCryptoContextString(_read(d, "context.bin"), BINARY))
     return HospitalKey(hospital_id - 1, int(_read(d, "n.txt")), cc, DeserializePrivateKeyString(_read(d, "share.bin"), BINARY),
                        DeserializePublicKeyString(_read(d, "public.bin"), BINARY), _read(d, "channel.bin"))
+
+
+def claim(hospital_id, folder=KEY_DIR):
+    """Marks this hospital's key as used, once and for all. A second training needs a new ceremony."""
+    try:
+        with open(os.path.join(folder, f"hospital_{hospital_id}", "used"), "x"):
+            pass
+    except FileExistsError:
+        raise RuntimeError("this key has already been used for a training. Make new ones: "
+                           "python -m locks.split_key --hospitals N") from None
 
 
 if __name__ == "__main__":

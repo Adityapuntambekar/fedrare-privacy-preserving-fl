@@ -28,6 +28,8 @@ Adjacency, always at patient level (one patient = one record):
     zero_out     the patient's record is replaced by "no contribution";
                  sensitivity C. Hospital sizes are public in FedRare.
     replace_one  the patient is swapped for another; sensitivity 2C.
+Every epsilon in FedRare is zero_out unless stated. The same noise gives a larger
+number under replace_one: 3.0 becomes 6.9 with the settings in dp_settings.json.
 
 Everything here covers the gradients only. The rest of the pipeline must not
 touch private data either: audit/cohorts.py uses public constants for scaling

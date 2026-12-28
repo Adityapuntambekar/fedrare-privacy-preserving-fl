@@ -9,7 +9,8 @@ Each Flower round does one training step in two exchanges:
 So N training steps take N + 1 Flower rounds; the last one only opens and saves.
 The server never receives a model, a score or a patient number per outcome.
 
-Start (each hospital has only its own folder under keys/split/):
+Start (each hospital has only its own folder under keys/split/; run the first line again before every
+training, because a key is used once):
   python -m locks.split_key --hospitals 4
   python -m locks.flower_app server   --cohort synthetic --eps 3
   python -m locks.flower_app hospital --id 1 --cohort synthetic --eps 3     (and 2, 3, 4)
@@ -18,6 +19,8 @@ Each hospital writes its final model to results/locks/hospital_<id>.npz.
 
 import argparse
 import os
+
+os.environ.setdefault("FLWR_TELEMETRY_ENABLED", "0")   # Flower reports usage to its makers unless told not to
 
 import numpy as np
 from flwr.client import NumPyClient, start_client
@@ -125,6 +128,7 @@ def main():
         start_server(server_address=a.address, config=ServerConfig(num_rounds=steps + 1), strategy=strategy)
         print(f"[server] done: {strategy.server.seen / 1024 / steps / n:.0f} KB per hospital and round, nothing opened")
         return
+    split_key.claim(a.id)                         # one key, one training
     key, c = split_key.load_hospital(a.id), cohorts.load(a.cohort)
     own = c.members(a.id - 1)                     # a real hospital would load its own file here
     h = Hospital(key, c.X[own], c.y[own], engine.layer_sizes("mlp", c.X.shape[1], len(c.classes)), len(c.y),

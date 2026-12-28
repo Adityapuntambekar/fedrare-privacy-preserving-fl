@@ -22,8 +22,9 @@ centre of that range, so one patient's record affects only that patient. All
 arms, private or not, use the same preprocessing, so arms differ in one thing.
 
 The ranges below were written by hand as rounded clinical ranges for patients
-with these diseases, not computed from the data files. Have a clinician
-confirm them BEFORE the first run, then leave them alone.
+with these diseases, not computed from the data files. They were then checked
+against published studies of other patients (docs/aime/RANGES.md, which also says
+which ones are weak). No clinician has reviewed them. Leave them alone now.
 
 Fed-Heart-Disease download (UCI, CC BY 4.0; cite Janosi et al. 1988):
     python -m audit.cohorts --download-heart

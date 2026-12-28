@@ -109,15 +109,20 @@ def _local_adam(params, X, y, fit, epochs, lr, dropout, gen):
 
 
 def train_fedavg(X, y, fits, sizes, gen, init_gen, rounds, local_epochs=3, lr=0.01,
-                 dropout=DROPOUT, shared_init=False, site=None):
+                 dropout=DROPOUT, shared_init=False, site=None, watch=None):
     """fits: one (M, n_h) index tensor per participating hospital. Pass `site`
-    (hospital of every patient) to also return membership scores."""
+    (hospital of every patient) to also return membership scores. `watch(model,
+    parts)` is called every round with the model before it and each hospital's
+    part of the total (audit/partner.py); it must not change them."""
     M = fits[0].shape[0]
     n = sum(f.shape[1] for f in fits)
     g = init_params(M, sizes, init_gen, shared_init)
     traj, updates = 0.0, None
     for _ in range(rounds):
         updates = [_local_adam(g, X, y, f, local_epochs, lr, dropout, gen) for f in fits]
+        if watch is not None:
+            watch(g, [[tuple(f.shape[1] / n * (a - b) for a, b in zip(p, q)) for p, q in zip(u, g)]
+                      for f, u in zip(fits, updates)])
         g = [tuple(sum(f.shape[1] / n * u[l][j] for f, u in zip(fits, updates)) for j in (0, 1))
              for l in range(len(g))]
         if site is not None:
@@ -135,14 +140,11 @@ def train_fedavg(X, y, fits, sizes, gen, init_gen, rounds, local_epochs=3, lr=0.
 # Differentially private training
 # ---------------------------------------------------------------------------
 
-@torch.no_grad()
-def clipped_grad_sums(params, x, y, C):
-    """Sum over patients of cross-entropy gradients, each clipped to norm C.
-
-    Backpropagation by hand: for a linear layer the gradient of one patient is
+def _backprop(params, x, y):
+    """Backpropagation by hand: for a linear layer the gradient of one patient is
     the outer product of its input a and its error d, so its squared norm is
     |d|^2 (|a|^2 + 1) (weights and bias) and no per-patient gradient has to be
-    stored. x: (M, n, features), y: (M, n).
+    stored. x: (M, n, features), y: (M, n). Returns (inputs, errors, norms).
     """
     acts, pre = [x], []
     for i, (W, b) in enumerate(params):
@@ -155,28 +157,50 @@ def clipped_grad_sums(params, x, y, C):
     for i in range(len(params) - 1, 0, -1):
         d = torch.bmm(d, params[i][0].transpose(1, 2)) * (pre[i - 1] > 0)
         errs.insert(0, d)
-    sq = sum((e ** 2).sum(2) * ((a ** 2).sum(2) + 1) for e, a in zip(errs, acts))
-    c = (C / sq.sqrt().clamp_min(1e-12)).clamp(max=1.0).unsqueeze(2)
+    return acts, errs, sum((e ** 2).sum(2) * ((a ** 2).sum(2) + 1) for e, a in zip(errs, acts)).sqrt()
+
+
+@torch.no_grad()
+def clipped_grad_sums(params, x, y, C):
+    """Sum over patients of cross-entropy gradients, each clipped to norm C."""
+    acts, errs, norms = _backprop(params, x, y)
+    c = (C / norms.clamp_min(1e-12)).clamp(max=1.0).unsqueeze(2)
     return [(torch.bmm(a.transpose(1, 2), e * c), (e * c).sum(1, keepdim=True)) for a, e in zip(acts, errs)]
 
 
 @torch.no_grad()
-def train_dp(X, y, fits, sizes, gen, init_gen, steps, lr, C, z, shared_init=False, site=None, score_every=5):
+def alignment(params, X, y, targets):
+    """How far each patient's own gradient points along each target, (M, patients) per target.
+    The gradient is scaled to length 1, so the clipping does not matter."""
+    M = params[0][0].shape[0]
+    acts, errs, norms = _backprop(params, X.unsqueeze(0).expand(M, -1, -1), y.view(1, -1).expand(M, -1))
+    return [sum(((torch.bmm(a, W) + b) * e).sum(2) for a, e, (W, b) in zip(acts, errs, t)) / norms.clamp_min(1e-12)
+            for t in targets]
+
+
+@torch.no_grad()
+def train_dp(X, y, fits, sizes, gen, init_gen, steps, lr, C, z, shared_init=False, site=None, score_every=5,
+             watch=None):
     """Noise is drawn per hospital, exactly as deployed. The step divides by the
     fixed, public number of training patients. (A real deployment must draw the
-    noise from a cryptographic generator; this simulation uses PyTorch's.)"""
+    noise from a cryptographic generator; this simulation uses PyTorch's.)
+    `watch` as in train_fedavg; here a part is a noisy sum of clipped gradients."""
     M, K = fits[0].shape[0], len(fits)
     n = sum(f.shape[1] for f in fits)
     params = init_params(M, sizes, init_gen, shared_init)
     traj, n_scored = 0.0, 0
     for t in range(1, steps + 1):
-        total = None
+        total, parts = None, []
         for f in fits:
             g = clipped_grad_sums(params, X[f], y[f], C)
             if z > 0:
                 sd = z * C / math.sqrt(K)
                 g = [tuple(v + sd * torch.randn(v.shape, generator=gen) for v in layer) for layer in g]
             total = g if total is None else [tuple(a + b for a, b in zip(p, q)) for p, q in zip(total, g)]
+            if watch is not None:
+                parts.append(g)
+        if watch is not None:
+            watch(params, parts)
         params = [tuple(w - lr / n * v for w, v in zip(p, q)) for p, q in zip(params, total)]
         if site is not None and (t % score_every == 0 or t == steps):
             traj = traj + margin(logits_all(params, X), y)
