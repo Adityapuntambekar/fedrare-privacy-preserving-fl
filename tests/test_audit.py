@@ -3,6 +3,7 @@ Checks for the audit code, on small made-up inputs (seconds on a CPU; the
 patient data are not used).   Run: python -m pytest tests/test_audit.py -q
 """
 
+import math
 import os
 import sys
 
@@ -16,7 +17,7 @@ from scipy.stats import norm
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
 
-from audit import cohorts, dp, engine, partner, rarity, run_audit, stats, utility  # noqa: E402
+from audit import cohorts, dp, engine, hospitals, partner, rarity, run_audit, stats, utility  # noqa: E402
 from hospital_node.model import CirrhosisMLP  # noqa: E402
 
 
@@ -271,6 +272,40 @@ def test_partner_subtracts_only_its_own_part():
     part = lambda v: [(torch.full((1, 2, 2), v), torch.full((1, 1, 2), v))]  # noqa: E731
     W, b = partner.others([part(1.0), part(10.0), part(100.0)], 1)[0]
     assert (W == 101.0).all() and (b == 101.0).all()
+
+
+# --- more hospitals ------------------------------------------------------
+
+def test_who_holds_which_patient_does_not_matter():
+    """Protected training adds up all patients, so only the noise can depend on the number of hospitals."""
+    X, y, _, fits, sizes = _toy()
+    everyone = torch.cat(fits, 1)
+    order = torch.randperm(everyone.shape[1], generator=torch.Generator().manual_seed(3))
+    many = list(everyone[:, order].split(3, 1))                  # the same patients, dealt out again
+    assert len(many) != len(fits)
+    models = [engine.train_dp(X, y, f, sizes, torch.Generator().manual_seed(1), torch.Generator().manual_seed(2),
+                              steps=20, lr=0.3, C=0.5, z=0.0)[0] for f in (fits, many, [everyone])]
+    for other in models[1:]:
+        for p, q in zip(models[0], other):
+            torch.testing.assert_close(p[0], q[0], atol=1e-5, rtol=1e-4)
+
+
+def test_shares_of_noise_add_up_to_one_draw():
+    """K shares of z * C / sqrt(K) have the spread of one draw of z * C, which audit/hospitals.py uses."""
+    g = torch.Generator().manual_seed(0)
+    z, C = 5.0, 0.5
+    for K in hospitals.HOSPITALS:
+        total = sum(z * C / math.sqrt(K) * torch.randn(200_000, generator=g) for _ in range(K))
+        assert float(total.std()) == pytest.approx(z * C, rel=0.01)
+
+
+@pytest.mark.parametrize("K", hospitals.HOSPITALS)
+def test_noise_without_encryption_grows_with_the_network(K):
+    with_, without = (dp.noise_multiplier(3, 100, K, view=v) for v in hospitals.VIEW.values())
+    assert without / with_ == pytest.approx(math.sqrt(K - 1), rel=1e-9)
+    # and both give the same guarantee to the observer they are meant for
+    for z, view in ((with_, "participant"), (without, "server_no_he")):
+        assert dp.eps_of_mu(dp.mu_total(z, 100, K, view)) == pytest.approx(3.0, abs=1e-6)
 
 
 # --- preprocessing ---------------------------------------------------------
