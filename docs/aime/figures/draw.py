@@ -65,7 +65,6 @@ def figure1():
 
 def figure2(results):
     patients = {t: pd.read_csv(os.path.join(results, f"patients_pbc_{t}.csv")).query("view == 'trajectory'") for t in ("fedavg", "dp_eps3")}
-    counts = {t: pd.read_csv(os.path.join(results, f"groups_pbc_{t}.csv")).query("view == 'trajectory' and by == 'outcome'").set_index("group") for t in patients}
     heart = pd.read_csv(os.path.join(results, "rarity_heart_summary.csv"))
     fig, (a, b) = plt.subplots(1, 2, figsize=(12.2 * CM, 6.9 * CM), sharey=True, gridspec_kw={"width_ratios": [1.75, 1]})
     fig.subplots_adjust(left=0.13, right=0.985, top=0.855, bottom=0.27, wspace=0.1)
@@ -76,14 +75,14 @@ def figure2(results):
     for i, (o, name) in enumerate((("alive", "Alive"), ("died", "Died"), ("transplant", "Transplant"))):
         a.text(i * 2.5 + 0.5, -0.37, name, size=8, weight="bold", **row)
         for j, (t, color, word) in enumerate((("fedavg", ORANGE, "ordinary"), ("dp_eps3", BLUE, "protected"))):
-            v, x, q = patients[t].query("outcome == @o").auc_fpc.to_numpy(), i * 2.5 + j * 1.06, counts[t].loc[o]
+            v, x = patients[t].query("outcome == @o").auc_fpc.to_numpy(), i * 2.5 + j * 1.06
             near = np.array([(np.abs(v - u) < 0.006).sum() for u in v])           # wider where patients crowd
             a.scatter(x + g.uniform(-1, 1, len(v)) * np.minimum(0.06 + 0.006 * near, 0.36), v, s=5, color=color, alpha=0.55, lw=0, zorder=2)
             a.plot([x - 0.42, x + 0.42], [v.mean()] * 2, color=INK, lw=1.3, zorder=4)
             a.text(x, -0.07, word, size=6.4, color=GREY, **row)
             a.text(x, -0.165, f"{v.mean():.3f}", size=7, **row)
-            a.text(x, -0.26, f"{int(q.patients_individually_exposed)}/{int(q.patients)}", size=7, **row)
-    for y, word in ((-0.165, "average"), (-0.26, "attack works")):
+            a.text(x, -0.26, f"{v.max():.3f}", size=7, **row)
+    for y, word in ((-0.165, "average"), (-0.26, "highest")):
         a.text(-0.72, y, word, size=6.4, color=GREY, ha="right", va="center", transform=under)
     a.set_xlim(-0.62, 6.68)
     a.set_xticks([])
