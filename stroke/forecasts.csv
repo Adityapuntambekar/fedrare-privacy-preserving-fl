@@ -1,0 +1,19 @@
+inputs,size,outcome,events_in_training,events_per_input,forecast
+23,all hospitals,good6,2597,112.9,0.521
+23,all hospitals,death14,644,28.0,0.552
+23,all hospitals,recur14,238,10.3,0.587
+23,all hospitals,bleed14,56,2.4,0.678
+23,8 networks,good6,325,14.1,0.561
+23,8 networks,death14,80,3.5,0.644
+23,8 networks,recur14,30,1.3,0.734
+23,40 networks,good6,65,2.8,0.633
+23,40 networks,death14,16,0.7,0.795
+8,all hospitals,good6,2597,324.6,0.513
+8,all hospitals,death14,644,80.5,0.532
+8,all hospitals,recur14,238,29.8,0.554
+8,all hospitals,bleed14,56,7.0,0.611
+8,8 networks,good6,325,40.6,0.537
+8,8 networks,death14,80,10.1,0.589
+8,8 networks,recur14,30,3.7,0.649
+8,40 networks,good6,65,8.1,0.583
+8,40 networks,death14,16,2.0,0.693

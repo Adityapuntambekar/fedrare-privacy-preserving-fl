@@ -1,0 +1,25 @@
+{
+  "eps3": {
+    "ridge": 10,
+    "scale": 0.3
+  },
+  "eps1": {
+    "ridge": 30,
+    "scale": 1.0
+  },
+  "eps1_open": {
+    "ridge": 1000,
+    "scale": 0.3
+  },
+  "small networks": {
+    "23 inputs": {
+      "ridge": 100,
+      "scale": 1.0
+    },
+    "8 inputs": {
+      "ridge": 30,
+      "scale": 1.0
+    }
+  },
+  "chosen_on": "invented populations 900 to 902 (stroke/invented.py)"
+}
