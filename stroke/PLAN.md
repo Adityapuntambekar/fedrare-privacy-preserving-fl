@@ -21,6 +21,11 @@ the patients will be.**
 - **exposure**: how well an attacker can tell who was in the training data
   (0.5 = guessing, 1 = always right)
 
+**The core is not new.** Without the part about rare outcomes, "signal = √(inputs /
+patients)" was shown in 2009 for pooled genetic data (see Closest work). What this plan adds
+is the step to clinical prediction models and rare outcomes, and a test on real hospitals
+with the forecasts written down first.
+
 **Nothing in it is fitted.** A hospital network knows both numbers beforehand and can add
 up its counts encrypted. For a rare outcome, roughly:
 
@@ -246,20 +251,37 @@ the study. It does not predict the result.
 - All hospitals must be online for the two summaries, but not for 100 rounds.
 - The scaling ranges were set by hand. No clinician has seen them.
 
-## Closest work
+## Closest work, checked 29 December 2026
 
-- Dorseuil et al., NeurIPS 2026, https://arxiv.org/abs/2602.15919: leverage decides how
-  exposed each patient is in a linear model. **Our formula builds on this.** It needs a
-  trained model. In the parts we could read we found no forecast from counts and no formula
-  for rare outcomes.
-- Sankararaman et al. 2009, https://doi.org/10.1038/ng.436: limits of finding a person in
-  pooled genetic data, from the number of markers and people.
-- Tobaben et al., https://arxiv.org/abs/2402.06674: the square-root law for images.
-- Vrettos et al. 2026, https://arxiv.org/abs/2610.30229: four small models find at-risk
-  patients before training. Needs the data in one place, and says who, not how much.
+| Work | What it already shows | What it leaves open |
+|---|---|---|
+| **Sankararaman et al. 2009**, Nature Genetics, https://doi.org/10.1038/ng.436 | **The core of our formula.** For averages of genetic markers, signal = √(markers / people) | No prediction models, no outcomes, no rare groups |
+| **Azize and Basu 2025**, AISTATS, https://arxiv.org/abs/2402.10065 | The same for each person, and a sketch for many other estimators | They leave the conditions for other estimators to future work. Nothing on rare groups or patients |
+| **Tan et al. 2023**, AISTATS, https://arxiv.org/abs/2205.14055 | **Exposure in logistic regression from the ratio of inputs to records**, exact for bell-shaped inputs | Has to be solved by computer. No rare outcomes, no patients |
+| **Dorseuil et al. 2026**, NeurIPS, https://arxiv.org/abs/2602.15919 | Leverage decides each record's exposure, also in logistic regression | Needs the data and a trained model. No group averages, no forecast from counts |
+| **Moore et al. 2022**, https://doi.org/10.3390/jcp2040045 | On 105 public tables, the ratio of inputs to records in each class is one of the best signs of a class at risk. Logistic regression included | No formula. Says at risk or not, from trained examples |
+| Tobaben et al., https://arxiv.org/abs/2402.06674 | The square-root law for images | Balanced classes, images only |
+| Vrettos et al. 2026, https://arxiv.org/abs/2610.30229 | Four small models find at-risk patients before training | Needs the data in one place. Says who, not how much |
+| Ritchie 2012, https://www2.uwe.ac.uk/faculties/BBS/BUS/Research/economics2012/1209.pdf | UK data centres ask for at least ten degrees of freedom before a regression is released. He calls that number arbitrary | About revealing values, not about who took part |
 
-One search for "events per variable" together with privacy attacks found nothing. **Before
-submission, someone must read the first two papers in full and search again.**
+**We must not claim** that exposure depends on inputs and patients, that rare groups are more
+exposed, that the square-root law is ours, or that nobody forecast risk before training.
+
+**We found nobody who**
+
+1. wrote the rule for rare outcomes in counts alone, or linked it to events per variable;
+2. tested such a forecast on patients in real hospitals, written down before training;
+3. used only counts that hospitals can add up encrypted.
+
+The formula is a short step from known results, so **the paper stands on the test, not on
+the formula**. "We found nobody" is the result of about twenty searches, not proof.
+
+**Not read in full:** Sankararaman et al. (we used the restatement in Azize and Basu, equation
+14), Moore et al. (partly), Knolle et al. in Nature 2026
+(https://doi.org/10.1038/s41586-026-10688-0) and Hu et al. 2025 on rare classes
+(https://doi.org/10.1109/TIFS.2025.3607261). Of Azize and Basu, Tan et al. and
+Dorseuil et al. we searched the full text and read the main results. Someone should read all
+of these before submission and search once more.
 
 ## Still to do
 
