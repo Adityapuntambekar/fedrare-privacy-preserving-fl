@@ -126,24 +126,27 @@ p = 0.0099, against the best of five own models. Only receiving the model is as 
 hospitals: +0.016 (-0.005 to 0.037), not clear.
 
 **4.2 Rare patients stay the most exposed (0.8), Figure 2.** T2: 0.685 against 0.574, adjusted
-p = 0.0003. **The attack demonstrably works on 22 of 25 transplant patients (88%), against 106
-of 393 others (27%).** Encryption is not useless: without it, the server would reach 0.817 for
-transplant patients. T5 points to rarity itself as the cause: at three real heart hospitals,
-exposure was 0.134 higher (0.127 to 0.149) at 5% than at 50%.
+p = 0.0003. The most exposed single patient is a transplant patient (0.801), but one patient
+who stayed alive comes close (0.790). Encryption is not useless: without it, the server would
+reach 0.817 for transplant patients. T5 points to rarity itself as the cause: at three real
+heart hospitals, exposure was 0.134 higher (0.127 to 0.149) at 5% than at 50%.
 
 **4.3 Protection works, and rare patients pay (0.8), Table 2.** T3: 0.685 to 0.580, a drop of
-0.106 (0.085 to 0.128). Demonstrably exposed: 2 of 25, and 29 of 393 others. Of the drop, 0.066
-comes from the training method and 0.040 from the noise; **only the noise gives a guarantee**.
-Stronger attack: 0.713 to 0.592. Cost for transplant: AUROC 0.763 to 0.671, a loss of 0.092
-(0.009 to 0.176), of which 0.085 comes from the training method.
+0.106 (0.085 to 0.128). The highest single exposure falls from 0.801 to 0.598. **Transplant
+patients stay the most exposed group after protection:** 0.580 against 0.551 (descriptive, not
+one of the tests). Of the drop, 0.066 comes from the training method and 0.040 from the noise;
+**only the noise gives a guarantee**. Stronger attack: 0.713 to 0.592. Cost for transplant:
+AUROC 0.763 to 0.671, a loss of 0.092 (0.009 to 0.176), of which 0.085 comes from the training
+method.
 
 **4.4 What we could not show (0.4).** T4 failed: with encryption, transplant is predicted
 +0.011 better (-0.006 to 0.028). The added test with 17 hospitals failed too: +0.017 (-0.031 to
 0.065). With 25 transplant patients we can only detect gains of about 0.06.
 
-**4.5 How strong is the attack in practice? (0.3)** At about 10% false alarms it finds 22.5% of
-transplant patients and wrongly accuses 8.2%. At about 1% it finds 0.8% and wrongly accuses
-0.1%. **Say this before a reviewer does:** a careful attacker finds almost nobody.
+**4.5 How strong is the attack in practice? (0.3)** For transplant patients, ordinary training:
+at a false alarm rate of 8.2% the attack finds 22.5% of those who took part, and at 0.1% it
+finds 0.8%. These are the rates we measured; the attack was set for 10% and 1%. **Say this
+before a reviewer does:** a careful attacker finds almost nobody.
 
 ## 5 Discussion and limits
 
@@ -164,7 +167,7 @@ transplant patients and wrongly accuses 8.2%. At about 1% it finds 0.8% and wron
 | | Shows | Source |
 |---|---|---|
 | Figure 1 | Who sees what: encryption hides the updates, but every partner opens the model | **Drawn:** `figures/fig1_who_sees_what.pdf` |
-| Figure 2 | a: exposure of every PBC patient, ordinary and protected. b: heart patients, diagnosis made rare or common | **Drawn:** `figures/fig2_exposure.pdf`, from `patients_pbc_fedavg.csv`, `patients_pbc_dp_eps3.csv`, `groups_pbc_*.csv`, `rarity_heart_summary.csv` |
+| Figure 2 | a: exposure of every PBC patient, ordinary and protected. b: heart patients, diagnosis made rare or common | **Drawn:** `figures/fig2_exposure.pdf`, from `patients_pbc_fedavg.csv`, `patients_pbc_dp_eps3.csv`, `rarity_heart_summary.csv` |
 | Table 1 | All six tests: claim, result, interval, p, holds or fails | `primary_tests.csv`, `RESULTS.md`, `hospitals_pbc_summary.csv` |
 | Table 2 | Each outcome: AUROC and exposure for ordinary, clipping only, ε = 3 and ε = 1 | `utility_pbc_summary.csv`, `groups_pbc_*.csv` |
 
@@ -178,9 +181,8 @@ partner holds the shared model of each round. Our attacker is one of them. Ordin
 works the same way, without clipping and noise.
 
 **Caption, Figure 2.** *Rare patients are the most exposed, and protection lowers it.* **a** Every
-dot is one of the 418 PBC patients; bars are averages. "Protected" means clipping and shared
-noise at ε = 3. "Attack works" counts the patients for whom the attack is right clearly more
-often than it raises a false alarm (95% level, corrected for 418 patients). **b** Patients of
+dot is one of the 418 PBC patients; bars are averages. Below each group are its average and its
+highest exposure. "Protected" means clipping and shared noise at ε = 3. **b** Patients of
 three real heart hospitals, ordinary training. The diagnosis was made rare or common by
 drawing patients at random, 40 times for each share, with hospital sizes kept the same.
 Averages with 95% intervals over patients.
@@ -204,6 +206,8 @@ exposure columns.
 - that the noise alone explains the drop in exposure
 - "2.5 / √n" or "200 patients are enough" as a rule. It does not hold in general
 - "first" without "to our knowledge"
+- how many patients the attack "works on". That count grows with the number of simulated models:
+  with four times as many, 2 of 25 transplant patients at ε = 3 would become about 19 of 25
 - that patients can be identified. The attack asks whether a known person took part
 - a privacy limit without saying which one: at ε = 3 no attack can pass 0.718 if a record is
   left blank, or 0.876 if a patient is swapped, which is how our attack is set up
