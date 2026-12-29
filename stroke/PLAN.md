@@ -1,8 +1,10 @@
 # Stroke test plan: can privacy risk be known before training?
 
-**Status: draft, 29 December 2026. Not merged. As far as we know, nobody on this project
-has opened or downloaded the patient file; whoever merges this confirms it.** Everything
-here comes from published papers and from invented patients. The plan counts only once it is merged, and that must happen before
+**Status: draft, 29 December 2026. Not merged.** On 29 December 2026 a copy of the patient data
+(`IST.rda`) was downloaded inside the public RESIDE repository. **It was never opened,** and it
+will not be used: the tests use the corrected file named under Data. As far as we know, nobody on
+this project has opened any copy; whoever merges this confirms it. Everything here comes from
+published papers and from invented patients. The plan counts only once it is merged, and that must happen before
 the file is opened.
 
 Written for the journal paper. It changes nothing in `audit/`, `locks/` or
@@ -105,7 +107,9 @@ range. Not used: hospital, country, dates, treatment, and the file's own predict
    for the test, take every fourth country instead.
 4. **Write down the forecasts** with the real counts (`forecasts.csv`) and **merge them**.
 5. **Development countries:** check that the code reads the file correctly. A change to the
-   plan is an amendment, dated and merged before step 6.
+   plan is an amendment, dated and merged before step 6. **Also before step 6, a clinician checks**
+   the outcomes, the inputs, the scaling ranges and the risk thresholds. What they change is an
+   amendment too.
 6. **Test countries: one run.** No second try and no tuning afterwards.
 
 ## Main tests
@@ -116,7 +120,7 @@ One-sided, Holm correction across the four; a claim holds at adjusted p < 0.05. 
 | | Claim | How it is tested |
 |---|---|---|
 | **H1** | Exposure is known before training | In **every** cell of the table below, the measured exposure is at most 0.02 above and at most 0.05 below the forecast. One cell that fails is enough to fail H1 |
-| **H2** | Fewer inputs protect rare patients at no real cost | 40 separate small networks, `death14`: with 8 inputs instead of 23, exposure is lower **and** AUROC at ε = 3 is less than 0.02 worse |
+| **H2** | Fewer inputs protect rare patients at no real cost | 40 separate small networks, `death14`: with 8 inputs instead of 23, (a) exposure is lower, (b) AUROC at ε = 3 is less than 0.02 worse, **and** (c) the ordinary model also loses less than 0.02 AUROC, in the small networks and in the whole network. All parts must hold |
 | **H3** | With hundreds of hospitals, encryption saves accuracy | `death14`, ε = 1, 23 inputs: AUROC with encryption is higher than without. Corrected t-test over 100 splits |
 | **H4** | With enough patients, protection is nearly free | `death14` and `good6`, ε = 3: both lose less than 0.02 AUROC against ordinary logistic regression |
 
@@ -124,6 +128,26 @@ If H2 holds, we also test whether 8 inputs predict **better**. This needs no ext
 correction, because it is only tested after the first step has passed.
 
 **Too low is the dangerous mistake** in H1, so it gets the smaller margin.
+
+**Why part (c) of H2.** Noise hurts a long list of inputs more than a short one. Without (c), H2
+could pass although the short list throws away information that doctors need.
+
+### H3 is not a repeat of the failed tests
+
+The gain from encryption has already failed twice, both times on the PBC patients at ε = 3:
+
+- T4, with 4 hospitals: +0.011 AUROC (-0.006 to 0.028)
+- the added test, with 17 hospitals: +0.017 (-0.031 to 0.065)
+
+H3 asks about hundreds of hospitals and a common enough outcome. **It uses ε = 1 because we expect
+the gain to be clearer there, and the reader must know that.** A stricter guarantee needs more
+noise, so sharing it matters more. We had also seen signs of it: on PBC, ε = 1 gave +0.056 (0.004
+to 0.108) as an uncorrected side result, and prototypes on invented stroke patients gave about
++0.04 at ε = 3 and +0.10 at ε = 1.
+
+So H3 cannot rescue the failed tests. If it holds, we write "at ε = 1, with hundreds of
+hospitals", never "encryption saves accuracy" in general. The result at ε = 3 is shown beside it,
+whatever it is.
 
 ### Forecasts for H1
 
@@ -164,8 +188,8 @@ This is a check with limits, not a fifth test. For `recur14` and `bleed14` the n
 shown without a verdict, because noise can swamp so few patients.
 
 **Usefulness:** net benefit for `death14` at risk thresholds of 5%, 10% and 20%, against
-ordinary logistic regression, treating everyone and treating no one. **A clinician should
-confirm these thresholds before the merge.**
+ordinary logistic regression, treating everyone and treating no one. **A clinician
+confirms these thresholds before step 6.**
 
 ## Shown beside the tests, without a claim
 
@@ -182,7 +206,7 @@ confirm these thresholds before the merge.**
 
 - **H1 fails:** the main claim fails. We show where the forecast broke, and in which
   direction. If measured exposure is above the forecast, we warn against using it.
-- **H2 fails:** we report both halves and do not advise shorter models.
+- **H2 fails:** we report all its parts and do not advise shorter models.
 - **H3 fails:** encryption is described only as what hides each hospital from the server.
 - **H4 fails:** we report the loss and do not call protection cheap.
 - **Calibration misses a limit:** we say that the risks need correcting before any use.
@@ -196,7 +220,10 @@ confirm these thresholds before the merge.**
 3. **Protected model:** one encrypted summary per hospital, then the calibration summary.
    Settings were chosen on invented patients, separately with and without encryption
    (`settings.json`). The ridge never landed at the edge of its grid.
-4. **Guarantee:** ε for a partner hospital, for one patient's record left blank, and
+4. **Networks that are skipped:** a network with fewer than 4 patients with the outcome is left out
+   of H1, and one with fewer than 10 is left out of H2. The rule uses counts only. We report how
+   many were skipped.
+5. **Guarantee:** ε for a partner hospital, for one patient's record left blank, and
    δ = 0.00001. The AIME value of 0.0001 is too weak for 19,435 patients. ε is for one
    released model.
 
@@ -214,11 +241,19 @@ the study. It does not predict the result.
 | miss of the old 2.5 / √n rule | 0.030 | 0.030 | 0.030 | 0.028 |
 | H2: exposure lower by | 0.093 | 0.094 | 0.089 | 0.088 |
 | H2: AUROC, 8 against 23 inputs | +0.013 | +0.007 | +0.044 | +0.051 |
+| H2 (c): ordinary model, 8 against 23 inputs, small networks | +0.008 | not run | not run | not run |
+| H2 (c): the same, whole network | **-0.022** | not run | not run | not run |
 | H3: encryption adds | +0.136 | +0.133 | +0.131 | +0.119 |
 | H4: loss, `death14` | 0.007 | 0.006 | 0.009 | 0.011 |
 | H4: loss, `good6` | 0.005 | 0.004 | -0.003 | -0.001 |
 
-- All four tests held in all four populations. The effects are built in, so they should.
+- H1, H3 and H4 held in all four populations. The effects are built in, so they should.
+- **H2 failed in the one population where we have repeated it with part (c).** In the whole
+  network the ordinary model loses 0.022 AUROC with 8 inputs (0.016 to 0.029), over the limit of
+  0.02. In the small networks it loses nothing. Without part (c), H2 had held in all four.
+- **The repeat is not finished.** Part (c) was added after a review on 29 December. The other
+  three populations still have to be run. In the first one, all other numbers came out the same,
+  and no network was skipped.
 - **The forecast was slightly high almost everywhere**: 72 cells, measured minus forecast
   from -0.028 to +0.001. That is the safe side.
 - **H1 can fail.** With 20 undeclared extra inputs, 13 of 18 cells were more than 0.02 above
@@ -285,6 +320,9 @@ of these before submission and search once more.
 
 ## Still to do
 
-- [ ] A clinician checks the outcomes, the inputs, the ranges and the thresholds
+- [ ] Before step 6: a clinician checks the outcomes, the inputs, the ranges and the thresholds
+- [ ] Finish the repeated rehearsal: populations 2, 3 and 4
+- [ ] Decide on H2 before the merge: keep part (c) for the whole network, where H2 will probably
+      fail, or ask it only of the small networks, which the claim is about
 - [ ] Write the script for steps 2 to 4, and the final run for step 6, with tests
 - [ ] Your approval, then merge
