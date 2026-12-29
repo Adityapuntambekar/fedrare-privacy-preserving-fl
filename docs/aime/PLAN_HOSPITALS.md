@@ -1,7 +1,8 @@
 # Added test: what encryption is worth in a larger network
 
-**Status: written on 28 December 2026, AFTER the final results. Not yet run on real
-patients.** Merging this file fixes the test.
+**Status: run once on 29 December 2026, with commit `4c1a6d1`. H1 failed. The result
+is in [RESULTS.md](RESULTS.md).** Written on 28 December 2026, after the final
+results. Everything below was fixed before the run and has not been changed since.
 
 ## Why it was added
 

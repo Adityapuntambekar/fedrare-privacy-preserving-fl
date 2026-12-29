@@ -74,6 +74,36 @@ these same patients; the settings here were chosen on invented ones.
 - **Heart, real hospitals shrunk to 15 patients**: +0.087 (0.009 to 0.164) over the
   best own model.
 
+## Added test H1: 17 hospitals, 29 December 2026
+
+Fixed in [PLAN_HOSPITALS.md](PLAN_HOSPITALS.md), run once on commit `4c1a6d1`
+(101 seconds), and recalculated with separate code.
+
+**H1 failed.** With 17 hospitals at ε = 3, transplant was predicted better with
+encryption by only 0.017 AUROC (95% CI -0.031 to 0.065, one-sided p = 0.24).
+
+| Hospitals | Transplant, with | without | Difference | Death, difference |
+|---|---|---|---|---|
+| 4 | 0.620 | 0.618 | 0.003 (-0.010 to 0.015) | 0.002 (-0.000 to 0.005) |
+| 8 | 0.621 | 0.614 | 0.007 (-0.018 to 0.032) | 0.006 (0.001 to 0.012) |
+| **17** | **0.621** | **0.604** | **0.017 (-0.031 to 0.065)** | 0.017 (0.007 to 0.027) |
+| 32 | 0.621 | 0.553 | 0.068 (0.013 to 0.124) | 0.028 (0.012 to 0.044) |
+
+- **What the plan requires:** encryption is described only as what hides each
+  hospital's update from the server. The paper does not claim that it saves
+  accuracy for the rarest patients.
+- **The other rows were planned as description, without a claim.** The gain for
+  death grows with the network, as the noise rule says. The row with 32 hospitals
+  is not evidence for H1: it was not the test.
+- **This dataset is too small for the question.** With 25 transplant patients it
+  can reliably show a gain only from about 0.06 (80% power). For death, 0.012 is
+  enough.
+- **The settings chosen on invented patients did not carry over well.** With them,
+  transplant reached 0.620 with protection, against 0.671 in the main runs and
+  0.763 without protection.
+
+No further test of this question will be run on the PBC patients.
+
 ## Still to do
 
 TabPFN for a hospital that trains alone (`python -m audit.baselines --cohort pbc
