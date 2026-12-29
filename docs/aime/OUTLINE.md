@@ -52,7 +52,7 @@ average.
 | 4 Results, with Figure 2, Tables 1 and 2 | 2.6 |
 | 5 Discussion and limits | 1.1 |
 | Data, ethics and AI statements | 0.3 |
-| References, about 22 | 1.1 |
+| References, 23 | 1.1 |
 | **Total** | **10.0** |
 
 If it runs over: shorten Related work first, then the encryption details (point to the code).
@@ -74,11 +74,16 @@ If it runs over: shorten Related work first, then the encryption details (point 
 
 ## 2 Related work
 
-- **Encrypted federated learning in medicine:** hides updates, rarely asks what the shared
-  model gives away. Example: Health-FedNet (Scientific Reports 2026).
-- **Encryption with noise:** Grivet Sébert et al. 2022; Yıldırım et al. 2026; both on
-  handwriting images. The idea behind our shared noise is theirs and Heikkilä et al.'s.
-- **Who is exposed:** Kulynych et al. 2022; Knolle et al. 2026; Hu et al. 2025 on rare classes.
+- **Encryption with noise, in medicine:** Health-FedNet (Shahid et al. 2026) combines both across
+  five simulated hospitals and attacks its own model. It reports one overall attack rate (43.2%
+  down to 5.7%), and checks age and gender groups only for accuracy. We report exposure for
+  every patient and every outcome.
+- **Encryption with noise, as a method:** Heikkilä et al. 2020 combine secure sums with shared
+  noise. Grivet Sébert et al. 2022 and Yıldırım et al. 2026 use encryption, both on handwriting
+  images. Grivet Sébert et al. already treat the participating clients as curious. **So neither
+  our noise nor our attacker is new. The audit of every patient is what we add.**
+- **Who is exposed:** Kulynych et al. 2022; Knolle et al. 2026, on large medical models trained
+  in one place; Hu et al. 2025, rare classes leak more, on images.
 - **Closest in data:** the federated-audit repository (heart hospitals, noise, encryption). It
   reports no results per patient, outcome or hospital, and links no paper.
 - One sentence: we did not find a patient-level audit of encrypted federated learning with a
@@ -216,22 +221,26 @@ exposure columns.
 
 ## References to use
 
-**Checked today, title and authors correct:** McMahan 2017 (arXiv:1602.05629), Carlini 2022
-(2112.03570), Jälkö 2026 (2605.25819), Kulynych 2022 (1906.00389), Abadi 2016 (1607.00133),
-Dong 2019 (1905.02383), Heikkilä 2020 (2007.05553), FLamby 2022 (2210.04620), Grivet Sébert 2022
-(2205.04330, *Protecting Data from all Parties: Combining FHE and DP in Federated Learning*),
-Yıldırım 2026 (2610.01650), Knolle 2026 (https://doi.org/10.1038/s41586-026-10688-0).
+All 23 are in [references.bib](references.bib), confirmed on 29 December 2026 at the official
+records (Crossref, PubMed, PMLR, arXiv, UCI). Where an arXiv paper has been published, the
+published version is cited.
 
-**Still to check:** CKKS (eprint 2016/421) and OpenFHE (eprint 2022/915), because the site
-refused the check; Dickson 1989; Murillo Perez 2018 (https://doi.org/10.1002/hep.29717); Hu 2025
-(https://doi.org/10.1109/TIFS.2025.3607261); Health-FedNet 2026
-(https://www.nature.com/articles/s41598-026-36034-y); Nadeau and Bengio 2003; Holm 1979; the two
-UCI datasets; TRIPOD+AI.
+- **Heart data:** UCI now asks for the year 1989. A comment in `audit/cohorts.py` says 1988; use
+  1989 in the paper.
+- **TRIPOD+AI** has a published correction (https://doi.org/10.1136/bmj.q902). Use the corrected
+  version of the checklist.
+- **Before submission,** check again whether Jälkö 2026, Heikkilä 2020, Grivet Sébert 2022 and
+  Yıldırım 2026 have been published somewhere. We found only the arXiv versions.
+- **Read in part only:** Health-FedNet, Hu, Grivet Sébert and Heikkilä were searched for the facts
+  used here, not read from start to end. An author should read them.
 
 ## Statements at the end
 
 - **Data and code:** both datasets are public; code, plan and results are in the repository. It
   needs a licence first.
+- **Thanks to the heart data's investigators.** The data owners ask every publication to name
+  them: Andras Janosi (Budapest), William Steinbrunn (Zurich), Matthias Pfisterer (Basel) and
+  Robert Detrano (Long Beach and Cleveland). See `data/heart/DATA_SOURCE.md`.
 - **Ethics:** ask the mentor what the institution wants for public, anonymous data.
 - **AI use, required by AIME, placed before the references.** Their form: "The author(s) used
   [tool] for [activity class]. After using this technology, the author(s) reviewed the results
