@@ -15,11 +15,10 @@ whether an appendix is allowed. Ask before relying on either.
 > patients with the rarest outcome stay the most exposed, to the partner hospitals. Protected
 > training lowers that exposure, and the same patients pay for it in accuracy.
 
-**Title, my pick:** *Encryption Is Not Enough: Rare Patients Stay Exposed in Federated
-Learning Between Small Hospitals*
+**Title:** *Encryption Hides the Hospital, Not the Rare Patient: A Patient-Level Privacy Audit of
+Federated Learning*
 
-Others: *Who Is Still Exposed? A Patient-Level Privacy Audit of Encrypted Federated Learning*;
-*Hiding the Hospital, Not the Patient*.
+Title and message are agreed. The paper itself is in [paper/](paper/README.md).
 
 ## Draft abstract
 
@@ -225,7 +224,7 @@ exposure columns.
 
 ## References to use
 
-All 23 are in [references.bib](references.bib), confirmed on 29 December 2026 at the official
+All 23 are in [paper/references.bib](paper/references.bib), confirmed on 29 December 2026 at the official
 records (Crossref, PubMed, PMLR, arXiv, UCI). Where an arXiv paper has been published, the
 published version is cited.
 
@@ -250,14 +249,16 @@ published version is cited.
   [tool] for [activity class]. After using this technology, the author(s) reviewed the results
   and take(s) full responsibility for the contents of the manuscript." Claude wrote code, ran
   analyses, searched the literature and drafted text here, so naming only language help would be
-  wrong. The classes come from the STM list that AIME links.
+  wrong. The classes come from the STM list that AIME links. Four of its nine fit: writing or
+  drafting content (2), illustrative figures (5), visualisations of results (6) and gathering
+  references (8). A proposed wording is in `paper/sections/statements.tex`.
 
 ## Before submission
 
 | By | What | Who |
 |---|---|---|
-| 5 January | Agree on title and message; ask the mentor about a doctor and the ethics statement | You |
-| 12 January | Methods, results, figures and tables written | Claude and Cowork, you review |
+| 5 January | Title and message: done. Ask the mentor about a doctor and the ethics statement | You |
+| 12 January | Methods and results moved into the template (drafted by Cowork), figures and tables in place | Cowork, you review |
 | 19 January | Full draft in the LNCS template, within 10 pages | |
 | 26 January | Mentor and doctor have read it; TRIPOD+AI checklist filled in | You |
 | **31 January** | **Abstract submitted** | You |

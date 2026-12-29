@@ -1,0 +1,67 @@
+% AIME 2027 paper, Springer LNCS format. Limit: 10 pages INCLUDING references.
+% How to compile and count pages: README.md in this folder.
+% llncs.cls and splncs04.bst come with TeX Live (package llncs), so they are not copied here.
+\documentclass[runningheads]{llncs}
+
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\graphicspath{{figures/}}
+
+% Marks what is still missing. No \todo may be left in the submitted paper.
+\newcommand{\todo}[1]{\textcolor{red}{\textbf{[#1]}}}
+
+\begin{document}
+
+\title{Encryption Hides the Hospital, Not the Rare Patient: A Patient-Level Privacy Audit of Federated Learning}
+\titlerunning{Encryption Hides the Hospital, Not the Rare Patient}
+
+% Find out first whether AIME reviews papers anonymously: the call for papers does not say.
+% Format: First Author\inst{1}\orcidID{0000-0000-0000-0000} \and Second Author\inst{2}
+\author{\todo{authors}}
+\authorrunning{\todo{F. Author et al.}}
+\institute{\todo{institution, city, country and e-mail address}}
+
+\maketitle
+
+\begin{abstract}
+% At most 250 words. Taken from docs/aime/OUTLINE.md.
+Hospitals that treat rare diseases have too few patients to train good prediction models
+alone. Encrypted federated learning lets them train together without sharing data. We ask
+which patients remain exposed. Four simulated hospitals trained a model on 418 patients with
+primary biliary cholangitis, 25 of whom had a liver transplant. Playing a curious partner
+hospital, we measured for every patient how well the shared models reveal that they took part
+(0.5 is guessing, 1 is certainty). Tests and analysis were fixed before the final run, after a
+pilot on the same patients. A hospital with 15 patients predicted death better with the
+federated model than with its best own model (AUROC $+0.063$, 95\% CI 0.016 to 0.111). Yet
+transplant patients stayed the most exposed to partner hospitals: 0.685, against 0.574 for the
+others. Limiting each patient's influence and adding shared noise inside the encryption
+($\varepsilon = 3$) lowered this to 0.580. The same patients paid for it: AUROC for transplant
+fell from 0.763 to 0.671, while the loss for death was small and unclear. At three real heart
+hospitals, patients were more exposed when their diagnosis was made rare than when it was
+common (by 0.134). We could not show that encryption saves accuracy at this noise level, with
+4 or with 17 hospitals. Encryption hides updates from the server, not rare patients from the
+partners. Federated studies should report exposure and accuracy for each patient group, not
+only on average.
+
+\keywords{Federated learning \and Membership inference \and Homomorphic encryption \and Differential privacy \and Rare diseases.}
+\end{abstract}
+
+\input{sections/introduction}
+\input{sections/related}
+\input{sections/methods}
+\input{sections/results}
+\input{sections/discussion}
+\input{sections/statements}
+
+% Prints all 23 references, so that the page count is realistic from the start.
+% Delete this line once every reference is cited in the text.
+\nocite{*}
+\bibliographystyle{splncs04}
+\bibliography{references}
+
+\end{document}
